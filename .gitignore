@@ -1,6 +1,5 @@
 /projects
 .vagrant
-.venv
 *.retry
 *.log
 .idea/

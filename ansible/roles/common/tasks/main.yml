@@ -17,6 +17,15 @@
     name: editor
     path: /usr/bin/vim.basic
 
+- name: /etc/hosts file
+  become: yes
+  template:
+    src: "hosts.j2"
+    dest: "/etc/hosts"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+
 - name: Environment variables
   become: yes
   lineinfile:
@@ -37,7 +46,7 @@
 - name: Setup log folder
   become: yes
   file:
-    path: /var/log/helium
+    path: /var/log/{{ project_id }}
     state: directory
     mode: "2777"
     owner: "{{ ansible_user }}"

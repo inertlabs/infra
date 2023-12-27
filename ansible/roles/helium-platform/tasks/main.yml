@@ -6,8 +6,10 @@
     state: present
     update_cache: yes
   with_items:
-    - python-mysqldb
+    - python3-mysqldb
     - libmysqlclient-dev
+    - libjpeg-dev
+    - zlib1g-dev
 
 - name: Install yuglify
   become: yes
@@ -26,78 +28,6 @@
     encoding: utf8
     collation: utf8_general_ci
 
-- name: SSL certificate
-  become: yes
-  copy:
-    src: "../../../private/ssl/apache.{{ domain_environment }}.crt"
-    dest: "/etc/apache2/ssl/apache.crt"
-  notify: restart apache
-  when: letsencrypt_ssl is undefined or not letsencrypt_ssl
-  tags:
-     - ssl
-
-- name: SSL key
-  become: yes
-  copy:
-    src: "../../../private/ssl/apache.{{ domain_environment }}.key"
-    dest: "/etc/apache2/ssl/apache.key"
-  notify: restart apache
-  when: letsencrypt_ssl is undefined or not letsencrypt_ssl
-  tags:
-     - ssl
-
-- name: SSL ca-bundle
-  become: yes
-  copy:
-    src: "../../../private/ssl/apache.{{ domain_environment }}.ca-bundle"
-    dest: "/etc/apache2/ssl/apache.ca-bundle"
-  notify: restart apache
-  when: letsencrypt_ssl is undefined or not letsencrypt_ssl
-  tags:
-     - ssl
-
-- name: Setup Python/Django Apache conf
-  template:
-    src: "../../apache/templates/python.django.conf"
-    dest: "/etc/apache2/sites-available/helium-platform.conf"
-    owner: "root"
-    group: "root"
-    mode: "0644"
-  become: yes
-  vars:
-    email: "{{ project_contact_email }}"
-    url: "{{ platform_host }}"
-    alias_urls: "{{ platform_host_alias }}"
-    srv_dir: "{{ platform_root }}"
-    serve_local: "{{ project_serve_local | default(False) }}"
-    env: "{{ platform_env_vars }}"
-  notify: reload apache
-  tags:
-     - conf
-
-- name: Enable site conf
-  become: yes
-  command: a2ensite helium-platform
-  notify: reload apache
-
-- name: Apache environment variables
-  become: yes
-  lineinfile:
-    dest: /etc/apache2/envvars
-    line: "export {{ item.key }}=\"{{ item.value }}\""
-    regexp: "export {{ item.key }}="
-  with_dict: "{{ env_vars }}"
-  notify: reload apache
-  tags:
-     - envvars
-
-- name: Generate SSL
-  include_role:
-    name: letsencrypt
-  when: letsencrypt_ssl is defined and letsencrypt_ssl
-  tags:
-    - ssl
-
 - name: Create directory
   file:
     path: "{{ project_root }}/platform"
@@ -112,7 +42,7 @@
     - code
     - migrate
 
-- name: Set code directory
+- name: Set code directory (devbox only)
   set_fact:
     code_directory: "{{ project_root }}/platform"
   tags:
@@ -136,18 +66,29 @@
   tags:
     - code
 
+- import_tasks: server.yml
+  when: web_node is undefined or web_node
+  tags:
+    - ssl
+    - conf
+    - envvars
+
 - name: Ensure Apache is reloaded
   become: yes
   service:
     name: apache2
     state: reloaded
+  when: web_node is undefined or web_node
   tags:
     - code
+    - conf
+    - envvars
 
 - name: Ensure Supervisor is restarted
   become: yes
   service:
     name: supervisor
     state: restarted
+  when: web_node is defined and not web_node
   tags:
     - code

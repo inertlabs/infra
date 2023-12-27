@@ -1,0 +1,2 @@
+[devbox]
+heliumedu.test ansible_user=vagrant
