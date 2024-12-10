@@ -1,39 +1,59 @@
-.PHONY: all env install start test provision_ansible_vars
+.PHONY: all install start test-ci publish
 
 SHELL := /usr/bin/env bash
 HELIUMCLI_PROJECTS ?= '["platform", "frontend", "ci-tests"]'
 SKIP_UPDATE ?= 'false'
+DEV_LOCAL_AWS_REGION ?= 'us-east-2'
+PLATFORM ?= linux/arm64
 
-all: env install start
+all: install build start
 
-env:
-	cp -n ansible/group_vars/devbox.yml.example ansible/group_vars/devbox.yml | true
-
-install: env
+install:
 	@python -m pip install -r requirements.txt
-	@ansible-galaxy install --force datadog.datadog
 
 	@HELIUMCLI_FORCE_FETCH=True HELIUMCLI_SKIP_UPDATE_PULL=True HELIUMCLI_PROJECTS=$(HELIUMCLI_PROJECTS) helium-cli update-projects
 
-	@vagrant plugin install vagrant-hostsupdater
-	@vagrant plugin install vagrant-host-shell
+build: install
+	@rm -f projects/platform/.env
+	PLATFORM=$(PLATFORM) make -C projects/platform build-docker
+	PLATFORM=$(PLATFORM) make -C projects/frontend build-docker
 
-start:
-	@vagrant up
-	@mkdir -p ~/.ssh
-	@if ! cat ~/.ssh/config | grep -xqFe "Host heliumedu.test" ; then vagrant ssh-config --host heliumedu.test >> ~/.ssh/config ; fi
-	@helium-cli deploy-build main devbox
+start: build
+	cd projects/platform && ./bin/runserver
+	cd projects/frontend && ./bin/runserver
 
-test:
-	@if [ ! -f ansible/devbox.yml ] ; then echo "ansible/devbox.yml not found" & exit 1 ; fi
-	@if [ ! -f ansible/group_vars/devbox.yml ] ; then echo "ansible/group_vars/devbox.yml not found" & exit 1 ; fi
-	@if [ ! -f ansible/hosts/devbox ] ; then echo "ansible/hosts/devbox not found" & exit 1 ; fi
+test-ci: build
+	@if [[ -z "${PLATFORM_EMAIL_HOST_USER}" ]] || \
+		[[ -z "${PLATFORM_EMAIL_HOST_PASSWORD}" ]] || \
+		[[ -z "${PLATFORM_TWILIO_ACCOUNT_SID}" ]] || \
+		[[ -z "${PLATFORM_TWILIO_AUTH_TOKEN}" ]] || \
+		[[ -z "${PLATFORM_TWILIO_SMS_FROM}" ]] || \
+		[[ -z "${CI_AWS_S3_ACCESS_KEY_ID}" ]] || \
+		[[ -z "${CI_AWS_S3_SECRET_ACCESS_KEY}" ]] || \
+		[[ -z "${CI_TWILIO_RECIPIENT_PHONE_NUMBER}" ]]; then \
+  	  echo "Set all env vars required to run CI tests end-to-end against a local Docker build: [\
+PLATFORM_EMAIL_HOST_USER, \
+PLATFORM_EMAIL_HOST_PASSWORD, \
+PLATFORM_TWILIO_ACCOUNT_SID, \
+PLATFORM_TWILIO_AUTH_TOKEN, \
+PLATFORM_TWILIO_SMS_FROM, \
+CI_AWS_S3_ACCESS_KEY_ID, \
+CI_AWS_S3_SECRET_ACCESS_KEY, \
+CI_TWILIO_RECIPIENT_PHONE_NUMBER]"; \
+      exit 1; \
+    fi
 
-	@python -c "import heliumcli" || (echo "helium-cli not installed"; exit 1)
-	@if [ ! -d projects ] ; then echo "projects directory not found" & exit 1 ; fi
+	./projects/platform/bin/provision-dot-env.sh
 
-	@ansible-playbook ansible/devbox.yml --syntax-check
-	@vagrant validate
+	make -C projects/frontend run-docker
+	make -C projects/platform run-docker
 
-provision_ansible_vars:
-	@python scripts/provision-ansible-vars.py
+	ENVIRONMENT=dev-local \
+	PROJECT_APP_HOST=http://localhost:3000 \
+    PROJECT_API_HOST=http://localhost:8000 \
+    AWS_REGION=$(DEV_LOCAL_AWS_REGION) \
+    make -C projects/ci-tests test
+
+publish: install
+	make -C projects/platform publish-docker
+	make -C projects/frontend publish-docker
