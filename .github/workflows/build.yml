@@ -4,9 +4,9 @@ run-name: "Build ${{ github.ref_name }}"
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, develop ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, develop ]
 
 
 jobs:
@@ -15,6 +15,7 @@ jobs:
 
     env:
       FORCE_COLOR: 1
+      PYTHONDONTWRITEBYTECODE: 1
 
     runs-on: ubuntu-latest
 
