@@ -8,23 +8,11 @@ resource "aws_lb" "helium" {
   enable_deletion_protection = true
 }
 
-resource "aws_route53_record" "heliumedu_com_lb_cname" {
-  zone_id = var.route53_heliumedu_com_zone_id
-  name    = "${var.environment_prefix}heliumedu.com"
-  type    = "A"
-
-  alias {
-    name                   = aws_lb.helium.dns_name
-    zone_id                = aws_lb.helium.zone_id
-    evaluate_target_health = true
-  }
-}
-
 resource "aws_route53_record" "api_heliumedu_com_lb_cname" {
   zone_id = var.route53_heliumedu_com_zone_id
   name    = "api.${var.environment_prefix}heliumedu.com"
   type    = "CNAME"
-  ttl     = "600"
+  ttl     = "86400"
   records = [aws_lb.helium.dns_name]
 }
 
@@ -41,20 +29,6 @@ resource "aws_lb_listener" "http_redirect" {
       status_code = "HTTP_301"
     }
   }
-}
-
-resource "aws_lb_target_group" "frontend" {
-  name        = "helium-frontend-http"
-  port        = 3000
-  protocol    = "HTTP"
-  target_type = "ip"
-  vpc_id      = var.helium_vpc_id
-
-  health_check {
-    path = "/health"
-  }
-
-  depends_on = [aws_lb.helium]
 }
 
 resource "aws_lb_target_group" "platform" {
@@ -86,23 +60,6 @@ resource "aws_lb_listener" "https" {
       content_type = "text/plain"
       message_body = "Unknown host header."
       status_code  = "400"
-    }
-  }
-}
-
-resource "aws_lb_listener_rule" "frontend" {
-  listener_arn = aws_lb_listener.https.arn
-  priority     = 1
-
-  action {
-    type = "forward"
-
-    target_group_arn = aws_lb_target_group.frontend.arn
-  }
-
-  condition {
-    host_header {
-      values = ["${var.environment_prefix}heliumedu.com", "www.${var.environment_prefix}heliumedu.com"]
     }
   }
 }

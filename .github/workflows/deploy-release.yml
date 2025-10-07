@@ -73,15 +73,22 @@ jobs:
           key: ${{ secrets.SSH_KEY_GITHUB }}
           known_hosts: ${{ secrets.KNOWN_HOSTS_GITHUB }}
           if_key_exists: replace
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Install dependencies
         run: make install
-      - name: Run CI tests against release build
-        uses: nick-fields/retry@v3
+      - name: Run cluster tests against release build
+        run: TAG_VERSION=${{ inputs.version }} make test-cluster
+      - name: Upload test output
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
         with:
-          timeout_minutes: 6
-          retry_wait_seconds: 15
-          max_attempts: 2
-          command: TAG_VERSION=${{ inputs.version }} make test-ci
+          name: cluster-test-output
+          path: projects/cluster-tests/build/screenshots/
+          retention-days: 30
       - name: Dump Docker logs on failure
         if: failure()
         uses: jwalton/gh-docker-logs@v2
@@ -96,6 +103,9 @@ jobs:
       PYTHONDONTWRITEBYTECODE: 1
       GITHB_ACCESS_TOKEN: ${{ secrets.PERSONAL_ACCESS_TOKEN }}
       TERRAFORM_API_TOKEN: ${{ secrets.TERRAFORM_API_TOKEN }}
+      AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       ENVIRONMENT: ${{ inputs.environment }}
       VERSION: ${{ inputs.version }}
 
@@ -119,13 +129,18 @@ jobs:
           key: ${{ secrets.SSH_KEY_GITHUB }}
           known_hosts: ${{ secrets.KNOWN_HOSTS_GITHUB }}
           if_key_exists: replace
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Install dependencies
         run: make install-reqs
       - name: Deploy release
         run: CUT_RELEASE=${{ inputs.cut_release }} python bin/trigger-release.py
-      - name: Trigger CI tests against deploy
+      - name: Trigger cluster tests against deploy
         run: |
-          curl -X POST https://api.github.com/repos/HeliumEdu/ci-tests/dispatches \
+          curl -X POST https://api.github.com/repos/HeliumEdu/cluster-tests/dispatches \
           -H 'Accept: application/vnd.github.everest-preview+json' \
           -u $GITHB_ACCESS_TOKEN \
           --data '{"event_type": "Triggered from `deploy` Release '"$VERSION"'", "client_payload": { "repository": "'"$GITHUB_REPOSITORY"'" }}'
