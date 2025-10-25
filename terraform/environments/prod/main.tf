@@ -17,6 +17,7 @@ module "certificatemanager" {
   environment_prefix            = var.environment_prefix
   route53_heliumedu_com_zone_id = module.route53.heliumedu_com_zone_id
   route53_heliumedu_dev_zone_id = module.route53.heliumedu_dev_zone_id
+  aws_region                    = var.aws_region
 }
 
 module "vpc" {
@@ -26,7 +27,6 @@ module "vpc" {
   aws_region  = var.aws_region
   region_azs  = var.region_azs
 }
-
 
 module "alb" {
   source = "../../modules/alb"
@@ -43,10 +43,11 @@ module "alb" {
 module "rds" {
   source = "../../modules/rds"
 
-  environment = var.environment
-  subnet_ids  = module.vpc.subnet_ids
-  mysql_sg    = module.vpc.mysql_sg
-  multi_az    = var.db_multi_az
+  environment   = var.environment
+  subnet_ids    = module.vpc.subnet_ids
+  mysql_sg      = module.vpc.mysql_sg
+  multi_az      = var.db_multi_az
+  instance_size = var.db_instance_size
 }
 
 module "ecr" {
@@ -79,12 +80,12 @@ module "elasticache" {
   subnet_ids      = module.vpc.subnet_ids
   elasticache_sg  = module.vpc.elasticache_sg
   num_cache_nodes = var.num_cache_nodes
+  instance_size   = var.cache_instance_size
 }
 
 module "email" {
   source = "../../modules/email"
 
-  dkim_public_key               = var.dkim_public_key
   environment                   = var.environment
   route53_heliumedu_com_zone_id = module.route53.heliumedu_com_zone_id
 }

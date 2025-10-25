@@ -1,6 +1,6 @@
 variable "helium_version" {
   description = "The container version. Bumping this will trigger a deploy."
-  default     = "1.13.31"
+  default     = "1.14.7"
 }
 
 variable "environment" {
@@ -41,11 +41,6 @@ variable "default_arch" {
   default     = "X86_64"
 }
 
-variable "frontend_host_count" {
-  description = "The number of frontend hosts desired in the cluster"
-  default     = 2
-}
-
 variable "platform_host_count" {
   description = "The number of platform hosts desired in the cluster"
   default     = 3
@@ -56,24 +51,29 @@ variable "db_multi_az" {
   default     = false
 }
 
+variable "db_instance_size" {
+  description = "Instance size for DB"
+  default     = "db.t4g.small"
+}
+
 variable "num_cache_nodes" {
   description = "The number of cache nodes"
   default     = 1
 }
 
+variable "cache_instance_size" {
+  description = "Instance size for cache"
+  default     = "cache.t4g.small"
+}
+
 variable "helium_area_code" {
   description = "The area code for the Helium phone number"
-  default     = ""
+  default     = "650"
 }
 
 variable "ci_area_code" {
   description = "The area code for the CI phone number"
-  default     = ""
-}
-
-variable "dkim_public_key" {
-  description = "The DKIM public key"
-  default     = "v=DKIM1;k=rsa;p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAynNkRISLXgQy5Y1/NFhlRFS5pUQgiJdc/SE8sP3CLzsQ1u56XmCr3Jpt6wHs8cKxSqXxF1/Vqpf0cOHIWWGKMOqMhFJTPb+10r1xz/nzYhhHwoySLMsPvNUEIF4SV3wmXmbxfQJhgKzYj1zPNdzTY4IjdAxVfNB5/vn73zzOGI6MJfUFuE1Fo4U5Iq30ZKnxNfmz/Tdey81NxIQWNf07yCGMDsHIboa7tpMfNlmiw4HFRceX4Bdin0dzMzSIEQ5OQ/eWBIew12SgsAcDW3FSy2SNiGLLF8P8N30UCYCrofnC4dCd6K0MubyDBokQfuIJ7bYkVSeKVevO8yIO2AET3wIDAQAB"
+  default     = "650"
 }
 
 ### Variables defined below this point must have their defaults defined in the Terraform Workspace

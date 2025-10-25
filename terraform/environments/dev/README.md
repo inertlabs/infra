@@ -1,0 +1,1 @@
+See [the README for under `prod`](https://github.com/HeliumEdu/deploy/tree/main/terraform/environments/prod#readme) for instructions on setting up Terraform environments.
