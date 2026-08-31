@@ -1,6 +1,11 @@
 variable "helium_version" {
   description = "The container version. Bumping this will trigger a deploy."
-  default     = "2.1.4"
+  default     = "2.2.125"
+}
+
+variable "minimum_supported_version" {
+  description = "Oldest client version the API still supports; older clients are forced to update. 0.0.0 disables the gate."
+  default     = "0.0.0"
 }
 
 variable "environment" {
@@ -38,12 +43,17 @@ variable "region_azs" {
 
 variable "default_arch" {
   description = "The target arch of container builds"
-  default     = "X86_64"
+  default     = "ARM64"
 }
 
 variable "platform_host_count" {
-  description = "The number of platform hosts desired in the cluster"
-  default     = 3
+  description = "The number of platform API hosts desired in the cluster"
+  default     = 2
+}
+
+variable "platform_worker_count" {
+  description = "The number of platform worker hosts desired in the cluster"
+  default     = 2
 }
 
 variable "db_multi_az" {
@@ -66,70 +76,78 @@ variable "cache_instance_size" {
   default     = "cache.t4g.small"
 }
 
-variable "helium_area_code" {
-  description = "The area code for the Helium phone number"
-  default     = "650"
-}
-
-variable "ci_area_code" {
-  description = "The area code for the CI phone number"
-  default     = "650"
+variable "request_timeout_seconds" {
+  description = "Max request duration in seconds. Used for Gunicorn timeout, ALB deregistration delay, and ECS health check grace period."
+  default     = 60
 }
 
 ### Variables defined below this point must have their defaults defined in the Terraform Workspace
 
 variable "AWS_ACCESS_KEY_ID" {
   description = "The AWS access key ID"
+  sensitive   = true
 }
 
 variable "AWS_SECRET_ACCESS_KEY" {
   description = "The AWS secret access key"
-}
-
-variable "TWILIO_ACCOUNT_SID" {
-  description = "The Twilio account SID"
-}
-
-variable "TWILIO_AUTH_TOKEN" {
-  description = "The Twilio auth token"
-}
-
-variable "HELIUM_TWIML_HANDLER_URL" {
-  description = "The URL for the Helium TwiML Bin"
-}
-
-variable "CI_TWIML_HANDLER_URL" {
-  description = "The URL for the CI TwiML Bin"
+  sensitive   = true
 }
 
 variable "DD_API_KEY" {
   description = "The DataDog API key"
+  sensitive   = true
 }
 
-variable "PLATFORM_SENTRY_DSN" {
+variable "SENTRY_DSN" {
   description = "The Sentry DSN for error tracking"
+  default     = null
+  sensitive   = true
+}
+
+variable "JSM_API_TOKEN" {
+  description = "The JSM API token for support ticket submission"
+  default     = null
+  sensitive   = true
 }
 
 variable "FIREBASE_PROJECT_ID" {
   description = "The Firebase project ID"
+  sensitive   = true
 }
 
 variable "FIREBASE_PRIVATE_KEY_ID" {
   description = "The Firebase private key ID"
+  sensitive   = true
 }
 
 variable "FIREBASE_PRIVATE_KEY" {
   description = "The Firebase private key"
+  sensitive   = true
 }
 
 variable "FIREBASE_CLIENT_EMAIL" {
   description = "The Firebase client email"
+  sensitive   = true
 }
 
 variable "FIREBASE_CLIENT_ID" {
   description = "The Firebase client ID"
+  sensitive   = true
 }
 
 variable "FIREBASE_CLIENT_X509_CERT_URL" {
   description = "The Firebase client cert URL"
+  sensitive   = true
+}
+
+variable "GA4_MEASUREMENT_ID" {
+  description = "The GA4 Measurement ID (G-XXXXXXXXXX) for the backend Measurement Protocol client"
+  default     = null
+  sensitive   = true
+}
+
+variable "GA4_API_SECRET" {
+  description = "The GA4 Measurement Protocol API secret for the backend analytics client"
+  default     = null
+  sensitive   = true
 }
