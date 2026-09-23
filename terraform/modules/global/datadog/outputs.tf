@@ -42,6 +42,7 @@ output "monitor_ids" {
     ses_bounce_rate        = datadog_monitor.ses_bounce_rate.id
     ses_complaint_rate     = datadog_monitor.ses_complaint_rate.id
     support_contact_abuse  = datadog_monitor.support_contact_abuse.id
+    reminder_dispatch_sat  = datadog_monitor.reminder_dispatch_saturation.id
 
     # Config-focused (sustained issues requiring config changes)
     worker_undersized        = datadog_monitor.worker_undersized.id
@@ -49,5 +50,7 @@ output "monitor_ids" {
     redis_needs_upgrade      = datadog_monitor.redis_needs_upgrade.id
     rds_connection_config    = datadog_monitor.rds_connection_config.id
     high_priority_queue_wait = datadog_monitor.high_priority_queue_wait.id
+    importexport_slow        = datadog_monitor.importexport_slow_responses.id
+    task_duration_degraded   = datadog_monitor.task_duration_degraded.id
   }
 }

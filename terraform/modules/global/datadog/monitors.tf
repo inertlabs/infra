@@ -280,11 +280,11 @@ resource "datadog_monitor" "worker_undersized" {
 }
 
 resource "datadog_monitor" "api_slow_responses" {
-  name     = "API Response Times Degraded"
+  name     = "API Response Times Degraded - {{path.name}}"
   type     = "query alert"
-  query    = "avg(last_1d):avg:platform.request.timing.95percentile{env:prod} > 3000"
+  query    = "avg(last_1d):avg:platform.request.timing.avg{env:prod, !path:importexport.*, !path:api.common.support.contact, !path:auth.user.delete.*} by {path} > 500"
   message  = <<-EOT
-    API p95 response time has averaged above {{ threshold }}ms for the last 24 hours.
+    The mean response time for {{path.name}} has averaged above {{ threshold }}ms for the last 24 hours.
 
     Sustained slow responses indicate a configuration or optimization issue:
     - Database queries need optimization (check Sentry for N+1, slow queries)
@@ -301,11 +301,98 @@ resource "datadog_monitor" "api_slow_responses" {
   renotify_interval   = 1440
 
   monitor_thresholds {
-    warning  = 2000
-    critical = 3000
+    warning  = 250
+    critical = 500
   }
 
   tags = ["managed_by:terraform", "alert_type:config"]
+}
+
+resource "datadog_monitor" "importexport_slow_responses" {
+  name     = "Import/Export Response Times Degraded - {{path.name}}"
+  type     = "query alert"
+  query    = "avg(last_1d):avg:platform.request.timing.avg{env:prod, path:importexport.*} by {path} > 10000"
+  message  = <<-EOT
+    The mean response time for {{path.name}} has averaged above {{ threshold }}ms for the last 24 hours.
+
+    Import and export run synchronously, so this is user-facing wait time:
+    - Check for N+1 growth in the import/export serializers as models gain fields
+    - Confirm example schedule seeding has not grown (resources/example_schedule.json)
+    - Large user datasets may need the work moved to a background task
+
+    Notify: @support@heliumedu.com
+  EOT
+  priority = 4
+
+  include_tags        = false
+  on_missing_data     = "default"
+  require_full_window = false
+  renotify_interval   = 1440
+
+  monitor_thresholds {
+    warning  = 6000
+    critical = 10000
+  }
+
+  tags = ["managed_by:terraform", "alert_type:config"]
+}
+
+resource "datadog_monitor" "task_duration_degraded" {
+  name     = "Background Task Duration Degraded - {{name.name}}"
+  type     = "query alert"
+  query    = "avg(last_1d):avg:platform.task.timing.avg{env:prod, !name:feed.reindex, !name:reminder.email.process, !name:reminder.push.process, !name:user.dangling.purge, !name:user.dormant.process} by {name} > 60000"
+  message  = <<-EOT
+    Task {{name.name}} has averaged above {{ threshold }}ms of execution time for the last 24 hours.
+
+    Sustained slow execution indicates a configuration or optimization issue:
+    - Check for N+1 growth as the task's underlying models gain fields or relations
+    - Per-user tasks scale with user count, per-row tasks with data volume
+    - Sustained growth may mean the task needs batching or a schedule change
+
+    Notify: @support@heliumedu.com
+  EOT
+  priority = 4
+
+  include_tags        = false
+  on_missing_data     = "default"
+  require_full_window = false
+  renotify_interval   = 1440
+
+  monitor_thresholds {
+    warning  = 20000
+    critical = 60000
+  }
+
+  tags = ["managed_by:terraform", "alert_type:config"]
+}
+
+resource "datadog_monitor" "reminder_dispatch_saturation" {
+  name     = "Reminder Dispatch Approaching Its Interval - {{name.name}}"
+  type     = "query alert"
+  query    = "avg(last_1h):avg:platform.task.timing.avg{env:prod AND name IN (reminder.email.process,reminder.push.process)} by {name} > 45000"
+  message  = <<-EOT
+    The mean runtime for {{name.name}} has been above {{ threshold }}ms over the last hour, against a 60 second dispatch interval.
+
+    A fan-out approaching its own interval risks overlapping ticks and late reminders:
+    - Reminders due per minute may have outgrown one-at-a-time dispatch
+    - Broker latency may be elevated (cross-check high priority queue wait time)
+    - Dispatch may need batching rather than an apply_async per reminder
+
+    Notify: @support@heliumedu.com
+  EOT
+  priority = 3
+
+  include_tags        = false
+  on_missing_data     = "default"
+  require_full_window = false
+  renotify_interval   = 1440
+
+  monitor_thresholds {
+    warning  = 30000
+    critical = 45000
+  }
+
+  tags = ["managed_by:terraform", "alert_type:diagnostic"]
 }
 
 resource "datadog_monitor" "redis_needs_upgrade" {
@@ -552,6 +639,36 @@ resource "datadog_monitor" "certificate_renewal_failed" {
   monitor_thresholds {
     critical = 30
   }
+
+  tags = ["managed_by:terraform", "alert_type:config"]
+}
+
+resource "datadog_monitor" "high_priority_queue_wait" {
+  name    = "High Priority Task Queue Wait Time Elevated"
+  type    = "query alert"
+  message = <<-EOT
+    High priority tasks are waiting in the queue for extended periods (p95 above {{ threshold }} ms over the last hour).
+
+    This indicates the worker may be overwhelmed with low-priority tasks,
+    and it may be time to split into separate high/low priority queues.
+
+    Current p95 queue wait time: {{ value }} ms
+
+    Notify: @support@heliumedu.com
+  EOT
+
+  query = "avg(last_1h):avg:platform.task.queue_time.95percentile{env:prod, priority:high} > 60000"
+
+  monitor_thresholds {
+    critical = 60000
+    warning  = 45000
+  }
+
+  priority            = 4
+  include_tags        = false
+  on_missing_data     = "default"
+  require_full_window = false
+  renotify_interval   = 120
 
   tags = ["managed_by:terraform", "alert_type:config"]
 }

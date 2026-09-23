@@ -106,18 +106,27 @@ resource "datadog_dashboard" "helium_heads_up" {
       }
       widget {
         timeseries_definition {
-          title         = "User Setup Duration (ms, 1d rolling avg)"
+          title         = "User Setup Duration (s, 1d rolling avg)"
           title_size    = "16"
           title_align   = "left"
           show_legend   = true
           legend_layout = "auto"
           request {
-            q            = "moving_rollup(avg:platform.user.setup.total_duration.avg{$env}, 86400, 'avg')"
+            q            = "moving_rollup(avg:platform.user.setup.total_duration.avg{$env} / 1000, 86400, 'avg')"
             display_type = "line"
             style { palette = "dog_classic" }
             metadata {
-              expression = "moving_rollup(avg:platform.user.setup.total_duration.avg{$env}, 86400, 'avg')"
+              expression = "moving_rollup(avg:platform.user.setup.total_duration.avg{$env} / 1000, 86400, 'avg')"
               alias_name = "Setup Duration (1d rolling avg)"
+            }
+          }
+          request {
+            q            = "max:platform.user.setup.total_duration.max{$env} / 1000"
+            display_type = "line"
+            style { palette = "dog_classic" }
+            metadata {
+              expression = "max:platform.user.setup.total_duration.max{$env} / 1000"
+              alias_name = "Setup Duration (max)"
             }
           }
         }
@@ -1001,6 +1010,18 @@ resource "datadog_dashboard" "helium_user_behavior" {
       layout_type      = "ordered"
 
       widget {
+        query_value_definition {
+          title     = "Online Users (15m)"
+          autoscale = false
+          precision = 0
+          request {
+            q          = "default_zero(avg:platform.users.online{$env, $staff})"
+            aggregator = "last"
+          }
+          timeseries_background { type = "area" }
+        }
+      }
+      widget {
         timeseries_definition {
           title         = "Active Users"
           title_size    = "16"
@@ -1038,31 +1059,67 @@ resource "datadog_dashboard" "helium_user_behavior" {
       }
       widget {
         timeseries_definition {
-          title         = "Logins"
+          title         = "Platform Share (% of Authenticated Requests)"
           title_size    = "16"
           title_align   = "left"
           show_legend   = true
           legend_layout = "auto"
+          yaxis {
+            min = "0"
+            max = "100"
+          }
           request {
-            q            = "sum:platform.request{$env, $user_agent, $client, $client_os, status_code:200, method:post, path:auth.token*, !path:auth.token.refresh, !path:auth.token.blacklist} by {path,client,client_os}.as_count()"
-            display_type = "bars"
+            formula {
+              formula_expression = "ios / (ios + android + web) * 100"
+              alias              = "iOS App"
+            }
+            formula {
+              formula_expression = "android / (ios + android + web) * 100"
+              alias              = "Android App"
+            }
+            formula {
+              formula_expression = "web / (ios + android + web) * 100"
+              alias              = "Web"
+            }
+            query {
+              metric_query {
+                data_source = "metrics"
+                name        = "ios"
+                query       = "sum:platform.request{$env, $staff, authenticated:true, client:app, client_os:ios}.as_count()"
+              }
+            }
+            query {
+              metric_query {
+                data_source = "metrics"
+                name        = "android"
+                query       = "sum:platform.request{$env, $staff, authenticated:true, client:app, client_os:android}.as_count()"
+              }
+            }
+            query {
+              metric_query {
+                data_source = "metrics"
+                name        = "web"
+                query       = "sum:platform.request{$env, $staff, authenticated:true, client:web}.as_count()"
+              }
+            }
+            display_type = "area"
             style { palette = "dog_classic" }
           }
         }
       }
       widget {
         timeseries_definition {
-          title         = "User Time in Onboarding (mins, 7d rolling avg)"
+          title         = "User Time in Onboarding (hours, 7d rolling avg)"
           title_size    = "16"
           title_align   = "left"
           show_legend   = true
           legend_layout = "auto"
           request {
-            q            = "moving_rollup(avg:platform.onboarding.duration.avg{$env, $staff} / 60, 604800, 'avg')"
+            q            = "moving_rollup(avg:platform.onboarding.duration.avg{$env, $staff} / 3600, 604800, 'avg')"
             display_type = "line"
             style { palette = "dog_classic" }
             metadata {
-              expression = "moving_rollup(avg:platform.onboarding.duration.avg{$env, $staff} / 60, 604800, 'avg')"
+              expression = "moving_rollup(avg:platform.onboarding.duration.avg{$env, $staff} / 3600, 604800, 'avg')"
               alias_name = "Avg Onboarding Duration (7d rolling avg)"
             }
           }
@@ -1159,11 +1216,11 @@ resource "datadog_dashboard" "helium_user_behavior" {
             style { palette = "dog_classic" }
           }
           request {
-            q            = "sum:platform.task{$env, $staff, name:user.review-prompt.evaluate.user}.as_count()"
+            q            = "sum:platform.action.review_prompt.flagged{$env}.as_count()"
             display_type = "line"
             style { palette = "grey" }
             metadata {
-              expression = "sum:platform.task{$env, $staff, name:user.review-prompt.evaluate.user}.as_count()"
+              expression = "sum:platform.action.review_prompt.flagged{$env}.as_count()"
               alias_name = "Flagged"
             }
           }
@@ -2050,34 +2107,4 @@ resource "datadog_dashboard" "helium_user_behavior" {
       }
     }
   }
-}
-
-resource "datadog_monitor" "high_priority_queue_wait" {
-  name    = "High Priority Task Queue Wait Time Elevated"
-  type    = "query alert"
-  message = <<-EOT
-    High priority tasks are waiting in the queue for extended periods (p95 above {{ threshold }} ms over the last hour).
-
-    This indicates the worker may be overwhelmed with low-priority tasks,
-    and it may be time to split into separate high/low priority queues.
-
-    Current p95 queue wait time: {{ value }} ms
-
-    Notify: @support@heliumedu.com
-  EOT
-
-  query = "avg(last_1h):avg:platform.task.queue_time.95percentile{env:prod, priority:high} > 60000"
-
-  monitor_thresholds {
-    critical = 60000
-    warning  = 45000
-  }
-
-  priority            = 4
-  include_tags        = false
-  on_missing_data     = "default"
-  require_full_window = false
-  renotify_interval   = 120
-
-  tags = ["managed_by:terraform", "alert_type:config"]
 }

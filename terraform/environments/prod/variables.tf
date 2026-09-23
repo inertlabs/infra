@@ -1,11 +1,11 @@
 variable "helium_version" {
   description = "The container version. Bumping this will trigger a deploy."
-  default     = "2.3.13"
+  default     = "2.4.15"
 }
 
 variable "minimum_supported_version" {
   description = "Oldest client version the API still supports; older clients are forced to update. 0.0.0 disables the gate."
-  default     = "0.0.0"
+  default     = "3.8.0"
 }
 
 variable "environment" {
