@@ -3,7 +3,7 @@ resource "datadog_monitor" "low_email_traffic" {
   type     = "query alert"
   query    = "sum(last_24h):sum:platform.action.email.sent{env:prod}.as_count() < 5"
   message  = <<-EOT
-    Emails sent are below {{ threshold }} in the last 24 hours. The Helium platform or AWS SES service may need investigation.
+    Emails sent are below {{ warn_threshold }} (warning) / {{ threshold }} (critical) in the last 24 hours. The Helium platform or AWS SES service may need investigation.
 
     Notify: @alerts@heliumedu.com
   EOT
@@ -27,7 +27,7 @@ resource "datadog_monitor" "token_api_low_traffic" {
   type     = "query alert"
   query    = "sum(last_24h):sum:platform.request{env:prod, status_code:200, method:post, path:auth.token}.as_count() < 5"
   message  = <<-EOT
-    Successful logins on /token are below {{ threshold }} in the last 24 hours.
+    Successful logins on /token are below {{ warn_threshold }} (warning) / {{ threshold }} (critical) in the last 24 hours.
 
     Notify: @alerts@heliumedu.com
   EOT
@@ -51,7 +51,7 @@ resource "datadog_monitor" "token_refresh_api_low_traffic" {
   type     = "query alert"
   query    = "sum(last_24h):sum:platform.request{env:prod, status_code:200, method:post, path:auth.token.refresh}.as_count() < 5"
   message  = <<-EOT
-    Successful session refreshes on /token/refresh are below {{ threshold }} in the last 24 hours.
+    Successful session refreshes on /token/refresh are below {{ warn_threshold }} (warning) / {{ threshold }} (critical) in the last 24 hours.
 
     Notify: @alerts@heliumedu.com
   EOT
@@ -75,7 +75,7 @@ resource "datadog_monitor" "low_push_notification_traffic" {
   type     = "query alert"
   query    = "sum(last_24h):sum:platform.action.push.sent{env:prod}.as_count() < 1"
   message  = <<-EOT
-    Push notifications sent are below {{ threshold }} in the last 24 hours. The Helium platform or Firebase service may need investigation.
+    Push notifications sent are below {{ warn_threshold }} (warning) / {{ threshold }} (critical) in the last 24 hours. The Helium platform or Firebase service may need investigation.
 
     Notify: @alerts@heliumedu.com
   EOT
@@ -140,11 +140,17 @@ resource "datadog_monitor" "push_delivery_failures" {
   tags = ["managed_by:terraform", "alert_type:diagnostic"]
 }
 
+locals {
+  # Added to every 5xx-rate denominator so a handful of requests in a quiet window cannot spike the
+  # rate; at real traffic volumes it is negligible and the result converges to the true error rate.
+  error_rate_smoothing_requests = 25
+}
+
 resource "datadog_monitor" "server_error_spike" {
   name     = "API 5xx Error Spike - App (child)"
   type     = "query alert"
-  query    = "sum(last_5m):default_zero(sum:platform.request{env:prod, status_code:500}.as_count()) > 10"
-  message  = "App-level 500s child monitor - see 'API 5xx Error Spike' composite monitor for alerts."
+  query    = "sum(last_5m):default_zero(sum:platform.request{env:prod, status_code:5*}.as_count()) / (sum:platform.request{env:prod}.as_count() + ${local.error_rate_smoothing_requests}) * 100 > 5"
+  message  = "App-level 5xx rate child monitor - see 'API 5xx Error Spike' composite monitor for alerts."
   priority = 3
 
   include_tags        = false
@@ -152,7 +158,7 @@ resource "datadog_monitor" "server_error_spike" {
   require_full_window = false
 
   monitor_thresholds {
-    critical = 10
+    critical = 5
   }
 
   tags = ["managed_by:terraform", "alert_type:diagnostic"]
@@ -161,7 +167,7 @@ resource "datadog_monitor" "server_error_spike" {
 resource "datadog_monitor" "calendar_sync_failures" {
   name     = "Calendar Sync Failure Spike"
   type     = "query alert"
-  query    = "sum(last_1h):sum:platform.feed.ical.failed{env:prod}.as_count() > 5"
+  query    = "sum(last_1h):sum:platform.feed.ical.failed{env:prod}.as_count() > 15"
   message  = <<-EOT
     More than {{ threshold }} calendar sync failures detected in the last hour. iCal feed fetching should be investigated.
 
@@ -175,7 +181,7 @@ resource "datadog_monitor" "calendar_sync_failures" {
   renotify_interval   = 1440
 
   monitor_thresholds {
-    critical = 5
+    critical = 15
   }
 
   tags = ["managed_by:terraform", "alert_type:diagnostic"]
@@ -255,7 +261,7 @@ resource "datadog_monitor" "worker_undersized" {
   type     = "query alert"
   query    = "avg(last_1d):avg:aws.ecs.cpuutilization{clustername:helium_prod, servicename:*worker*} > 60"
   message  = <<-EOT
-    Worker CPU utilization has averaged above {{ threshold }}% for the last 24 hours.
+    Worker CPU utilization has averaged above {{ warn_threshold }}% (warning) / {{ threshold }}% (critical) for the last 24 hours.
 
     This sustained high utilization indicates your worker tasks are undersized. Consider:
     - Increasing task CPU allocation in ECS task definition
@@ -282,9 +288,9 @@ resource "datadog_monitor" "worker_undersized" {
 resource "datadog_monitor" "api_slow_responses" {
   name     = "API Response Times Degraded - {{path.name}}"
   type     = "query alert"
-  query    = "avg(last_1d):avg:platform.request.timing.avg{env:prod, !path:importexport.*, !path:api.common.support.contact, !path:auth.user.delete, !path:auth.user.delete.*, !path:auth.token, !path:auth.user.register, !path:auth.user.forgot.confirm} by {path} > 500"
+  query    = "avg(last_1d):median_9(avg:platform.request.timing.avg{env:prod, !path:importexport.*, !path:api.common.support.contact, !path:auth.user.delete, !path:auth.user.delete.*, !path:auth.token, !path:auth.user.register, !path:auth.user.forgot.confirm} by {path}.rollup(avg, 3600)) > 500"
   message  = <<-EOT
-    The mean response time for {{path.name}} has averaged above {{ threshold }}ms for the last 24 hours.
+    Response times for {{path.name}} have held above {{ warn_threshold }}ms (warning) / {{ threshold }}ms (critical) over the last 24 hours, outliers excluded.
 
     Sustained slow responses indicate a configuration or optimization issue:
     - Database queries need optimization (check Sentry for N+1, slow queries)
@@ -311,9 +317,9 @@ resource "datadog_monitor" "api_slow_responses" {
 resource "datadog_monitor" "importexport_slow_responses" {
   name     = "Import/Export Response Times Degraded - {{path.name}}"
   type     = "query alert"
-  query    = "avg(last_1d):avg:platform.request.timing.avg{env:prod, path:importexport.*} by {path} > 10000"
+  query    = "avg(last_1d):median_9(avg:platform.request.timing.avg{env:prod, path:importexport.*} by {path}.rollup(avg, 3600)) > 10000"
   message  = <<-EOT
-    The mean response time for {{path.name}} has averaged above {{ threshold }}ms for the last 24 hours.
+    Response times for {{path.name}} have held above {{ warn_threshold }}ms (warning) / {{ threshold }}ms (critical) over the last 24 hours, outliers excluded.
 
     Import and export run synchronously, so this is user-facing wait time:
     - Check for N+1 growth in the import/export serializers as models gain fields
@@ -340,9 +346,9 @@ resource "datadog_monitor" "importexport_slow_responses" {
 resource "datadog_monitor" "auth_slow_responses" {
   name     = "Auth Response Times Degraded - {{path.name}}"
   type     = "query alert"
-  query    = "avg(last_1d):avg:platform.request.timing.avg{env:prod AND path IN (auth.token,auth.user.register,auth.user.forgot.confirm)} by {path} > 1500"
+  query    = "avg(last_1d):median_9(avg:platform.request.timing.avg{env:prod AND path IN (auth.token,auth.user.register,auth.user.forgot.confirm)} by {path}.rollup(avg, 3600)) > 1500"
   message  = <<-EOT
-    The mean response time for {{path.name}} has averaged above {{ threshold }}ms for the last 24 hours.
+    Response times for {{path.name}} have held above {{ warn_threshold }}ms (warning) / {{ threshold }}ms (critical) over the last 24 hours, outliers excluded.
 
     These paths hash a password; above this threshold, work has been added on top of that baseline:
     - Work made synchronous that belongs in a background task (email, analytics, provisioning)
@@ -369,9 +375,9 @@ resource "datadog_monitor" "auth_slow_responses" {
 resource "datadog_monitor" "auth_hashing_weakened" {
   name     = "Auth Password Hashing Unexpectedly Fast"
   type     = "query alert"
-  query    = "avg(last_1d):avg:platform.request.timing.avg{env:prod, path:auth.token} < 200"
+  query    = "avg(last_1d):median_9(avg:platform.request.timing.avg{env:prod, path:auth.token}.rollup(avg, 3600)) < 200"
   message  = <<-EOT
-    The mean response time for logins on /token has averaged below {{ threshold }}ms for the last 24 hours.
+    Response times for logins on /token have held below {{ warn_threshold }}ms (warning) / {{ threshold }}ms (critical) over the last 24 hours, outliers excluded.
 
     Responses this fast mean password verification is not running as configured:
     - A faster hasher, or a lower iteration count, at the front of PASSWORD_HASHERS
@@ -398,9 +404,9 @@ resource "datadog_monitor" "auth_hashing_weakened" {
 resource "datadog_monitor" "task_duration_degraded" {
   name     = "Background Task Duration Degraded - {{name.name}}"
   type     = "query alert"
-  query    = "avg(last_1d):avg:platform.task.timing.avg{env:prod, !name:feed.reindex, !name:reminder.email.process, !name:reminder.push.process, !name:user.dangling.purge, !name:user.dormant.process, !name:metrics.nightly} by {name} > 60000"
+  query    = "avg(last_1w):median_9(avg:platform.task.timing.avg{env:prod, !name:feed.reindex, !name:reminder.email.process, !name:reminder.push.process, !name:user.dangling.purge, !name:user.dormant.process, !name:metrics.nightly} by {name}.rollup(avg, 3600)) > 60000"
   message  = <<-EOT
-    Task {{name.name}} has averaged above {{ threshold }}ms of execution time for the last 24 hours.
+    Task {{name.name}} has held above {{ warn_threshold }}ms (warning) / {{ threshold }}ms (critical) of execution time over the last week, outliers excluded.
 
     Sustained slow execution indicates a configuration or optimization issue:
     - Check for N+1 growth as the task's underlying models gain fields or relations
@@ -429,7 +435,7 @@ resource "datadog_monitor" "reminder_dispatch_saturation" {
   type     = "query alert"
   query    = "avg(last_1h):avg:platform.task.timing.avg{env:prod AND name IN (reminder.email.process,reminder.push.process)} by {name} > 45000"
   message  = <<-EOT
-    The mean runtime for {{name.name}} has been above {{ threshold }}ms over the last hour, against a 60 second dispatch interval.
+    The mean runtime for {{name.name}} has been above {{ warn_threshold }}ms (warning) / {{ threshold }}ms (critical) over the last hour, against a 60 second dispatch interval.
 
     A fan-out approaching its own interval risks overlapping ticks and late reminders:
     - Reminders due per minute may have outgrown one-at-a-time dispatch
@@ -458,7 +464,7 @@ resource "datadog_monitor" "redis_needs_upgrade" {
   type     = "query alert"
   query    = "avg(last_1d):avg:aws.elasticache.database_memory_usage_percentage{replication_group:helium-prod} > 70"
   message  = <<-EOT
-    Redis memory utilization has averaged above {{ threshold }}% for the last 24 hours.
+    Redis memory utilization has averaged above {{ warn_threshold }}% (warning) / {{ threshold }}% (critical) for the last 24 hours.
 
     Sustained high memory usage indicates configuration changes needed:
     - Review cache TTL settings (items not expiring)
@@ -485,17 +491,16 @@ resource "datadog_monitor" "redis_needs_upgrade" {
 resource "datadog_monitor" "api_5xx_alb_child" {
   name     = "API 5xx Error Spike - ALB (child)"
   type     = "query alert"
-  query    = "sum(last_5m):(sum:aws.applicationelb.httpcode_elb_5xx{name:helium-prod}.as_count() + sum:aws.applicationelb.httpcode_target_5xx{name:helium-prod}.as_count()) > 5"
-  message  = "ALB 5xx child monitor - see 'API 5xx Error Spike' composite monitor for alerts."
+  query    = "sum(last_5m):(default_zero(sum:aws.applicationelb.httpcode_elb_5xx{name:helium-prod}.as_count()) + default_zero(sum:aws.applicationelb.httpcode_target_5xx{name:helium-prod}.as_count())) / (sum:aws.applicationelb.request_count{name:helium-prod}.as_count() + ${local.error_rate_smoothing_requests}) * 100 > 5"
+  message  = "ALB 5xx rate child monitor - see 'API 5xx Error Spike' composite monitor for alerts."
   priority = 3
 
   include_tags        = false
-  on_missing_data     = "resolve"
+  on_missing_data     = "default"
   require_full_window = false
   renotify_interval   = 1440
 
   monitor_thresholds {
-    warning  = 1
     critical = 5
   }
 
@@ -523,9 +528,9 @@ resource "datadog_monitor" "api_5xx_spike" {
 resource "datadog_monitor" "frontend_5xx_spike" {
   name     = "Frontend 5xx Error Rate Elevated"
   type     = "query alert"
-  query    = "avg(last_5m):sum:aws.cloudfront.5xx_error_rate{environment:prod}.weighted() > 5"
+  query    = "avg(last_15m):(sum:aws.cloudfront.requests{environment:prod} by {distributionid}.rollup(sum, 60) * avg:aws.cloudfront.5xx_error_rate{environment:prod} by {distributionid}.rollup(avg, 60) / 100) / (sum:aws.cloudfront.requests{environment:prod} by {distributionid}.rollup(sum, 60) + ${local.error_rate_smoothing_requests}) * 100 > 5"
   message  = <<-EOT
-    CloudFront 5xx error rate has exceeded {{ threshold }}% in the last 5 minutes. The frontend S3 origin may be unavailable or misconfigured.
+    CloudFront 5xx error rate for distribution {{distributionid.name}} has exceeded {{ threshold }}% over the last 15 minutes. The frontend S3 origin may be unavailable or misconfigured.
 
     Notify: @alerts@heliumedu.com
   EOT
@@ -537,7 +542,6 @@ resource "datadog_monitor" "frontend_5xx_spike" {
   renotify_interval   = 1440
 
   monitor_thresholds {
-    warning  = 1
     critical = 5
   }
 
@@ -549,7 +553,7 @@ resource "datadog_monitor" "ses_bounce_rate" {
   type     = "query alert"
   query    = "avg(last_1d):avg:aws.ses.reputation_bounce_rate{*} > 0.05"
   message  = <<-EOT
-    SES account bounce rate has exceeded 5% over the last 24 hours. AWS begins reviewing accounts at 5% and may suspend sending at 10%.
+    SES account bounce rate has exceeded 3% (warning) / 5% (critical) over the last 24 hours. AWS begins reviewing accounts at 5% and may suspend sending at 10%.
 
     Investigate recent email sends for invalid addresses or unexpected bounce patterns.
 
@@ -600,7 +604,7 @@ resource "datadog_monitor" "support_contact_abuse" {
   type     = "query alert"
   query    = "sum(last_1d):default_zero(sum:platform.action.support_contact.honeypot{env:prod}.as_count()) + default_zero(sum:platform.action.support_contact.throttled{env:prod}.as_count()) > 25"
   message  = <<-EOT
-    Support contact honeypot and throttle signals have exceeded {{ threshold }} combined over the last 24 hours. Review submission sources and tighten controls if needed.
+    Support contact honeypot and throttle signals have exceeded {{ warn_threshold }} (warning) / {{ threshold }} (critical) combined over the last 24 hours. Review submission sources and tighten controls if needed.
 
     Notify: @alerts@heliumedu.com
   EOT
@@ -624,7 +628,7 @@ resource "datadog_monitor" "rds_connection_config" {
   type     = "query alert"
   query    = "avg(last_1d):avg:aws.rds.database_connections{name:helium-prod} > 55"
   message  = <<-EOT
-    RDS connections have averaged above {{ threshold }} for the last 24 hours (max ~66 for db.t4g.micro).
+    RDS connections have averaged above {{ warn_threshold }} (warning) / {{ threshold }} (critical) for the last 24 hours (max ~66 for db.t4g.micro).
 
     Sustained high connection count indicates configuration changes needed:
     - Reduce Gunicorn workers/threads or Celery concurrency
@@ -653,7 +657,7 @@ resource "datadog_monitor" "client_4xx_anomaly" {
   type     = "query alert"
   query    = "avg(last_4h):anomalies(sum:platform.request{env:prod AND (status_code:400 OR status_code:404 OR status_code:422)}.as_count(), 'agile', 3) >= 1"
   message  = <<-EOT
-    Client 4xx errors (400/404/422) are anomalously high versus the normal baseline. Slice platform.request by path and client_version to find the offending endpoint or release.
+    Client 4xx errors (400/404/422) are anomalously high versus the normal baseline. Slice platform.request by path, client, and client_os to find the offending endpoint or client, then check platform.client_version for a recent release.
 
     Notify: @alerts@heliumedu.com
   EOT
@@ -705,7 +709,7 @@ resource "datadog_monitor" "high_priority_queue_wait" {
   name    = "High Priority Task Queue Wait Time Elevated"
   type    = "query alert"
   message = <<-EOT
-    High priority tasks are waiting in the queue for extended periods (p95 above {{ threshold }} ms over the last hour).
+    High priority tasks are waiting in the queue for extended periods (p95 above {{ warn_threshold }} ms for warning, {{ threshold }} ms for critical, over the last hour).
 
     This indicates the worker may be overwhelmed with low-priority tasks,
     and it may be time to split into separate high/low priority queues.

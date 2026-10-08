@@ -62,8 +62,6 @@ module "ecs" {
   helium_version                   = var.helium_version
   minimum_supported_version        = var.minimum_supported_version
   default_arch                     = var.default_arch
-  platform_host_count              = var.platform_host_count
-  platform_worker_count            = var.platform_worker_count
   platform_resource_repository_uri = module.ecr.platform_resource_repository_uri
   platform_api_repository_uri      = module.ecr.platform_api_repository_uri
   platform_worker_repository_uri   = module.ecr.platform_worker_repository_uri
@@ -214,6 +212,19 @@ resource "aws_s3_bucket_website_configuration" "www" {
   }
 }
 
+resource "aws_cloudfront_key_value_store" "www_redirects" {
+  name    = "${var.environment}-www-redirects"
+  comment = "Redirects for www.heliumedu.com, synced from projects/www on deploy"
+}
+
+resource "aws_cloudfront_function" "www_redirects" {
+  name                         = "${var.environment}-www-redirects"
+  runtime                      = "cloudfront-js-2.0"
+  publish                      = true
+  code                         = file("${path.module}/redirects.js")
+  key_value_store_associations = [aws_cloudfront_key_value_store.www_redirects.arn]
+}
+
 resource "aws_cloudfront_distribution" "marketing" {
   enabled             = true
   aliases             = ["www.heliumedu.com"]
@@ -249,6 +260,11 @@ resource "aws_cloudfront_distribution" "marketing" {
     default_ttl            = 3600
     min_ttl                = 0
     max_ttl                = 86400
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.www_redirects.arn
+    }
   }
 
   custom_error_response {
