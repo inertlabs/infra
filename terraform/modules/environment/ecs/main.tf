@@ -73,6 +73,26 @@ resource "aws_iam_role_policy" "ses_suppression_policy" {
   policy = data.aws_iam_policy_document.ses_suppression_policy_document.json
 }
 
+data "aws_iam_policy_document" "cloudwatch_metrics_policy_document" {
+  statement {
+    effect    = "Allow"
+    actions   = ["cloudwatch:PutMetricData"]
+    resources = ["*"]
+    condition {
+      test     = "StringEquals"
+      variable = "cloudwatch:namespace"
+      values   = ["Helium/${var.environment}"]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "cloudwatch_metrics_policy" {
+  name = "helium-${var.environment}-cloudwatch-metrics-policy"
+  role = aws_iam_role.ecs_role.id
+
+  policy = data.aws_iam_policy_document.cloudwatch_metrics_policy_document.json
+}
+
 locals {
   arch_tag = var.default_arch == "ARM64" ? "arm64" : "amd64"
 }
@@ -163,6 +183,10 @@ resource "aws_ecs_task_definition" "platform_api_service" {
         {
           name  = "PLATFORM_MINIMUM_SUPPORTED_VERSION"
           value = var.minimum_supported_version
+        },
+        {
+          name  = "PLATFORM_OAUTH_CIMD_ALLOWED_HOSTS"
+          value = "claude.ai,chatgpt.com,grok.com,platform.muse.ai"
         }
       ]
       logConfiguration = {
@@ -228,10 +252,11 @@ resource "aws_ecs_task_definition" "platform_worker_service" {
   family = "helium_platform_worker_${var.environment}"
   container_definitions = jsonencode([
     {
-      name      = "helium_platform_worker"
-      image     = "${var.platform_worker_repository_uri}:${local.arch_tag}-${var.helium_version}"
-      cpu       = 0
-      essential = true
+      name        = "helium_platform_worker"
+      image       = "${var.platform_worker_repository_uri}:${local.arch_tag}-${var.helium_version}"
+      cpu         = 0
+      essential   = true
+      stopTimeout = 120
       environment = [
         {
           name  = "ENVIRONMENT"
@@ -392,7 +417,7 @@ resource "aws_ecs_service" "helium_platform_api" {
   }
 
   load_balancer {
-    target_group_arn = var.platform_target_group
+    target_group_arn = var.platform_api_target_group
     container_name   = "helium_platform_api"
     container_port   = 8000
   }
@@ -472,23 +497,6 @@ resource "aws_appautoscaling_policy" "platform_api_cpu" {
   }
 }
 
-resource "aws_appautoscaling_policy" "platform_api_memory" {
-  name               = "helium-${var.environment}-api-memory-scaling"
-  policy_type        = "TargetTrackingScaling"
-  resource_id        = aws_appautoscaling_target.platform_api.resource_id
-  scalable_dimension = aws_appautoscaling_target.platform_api.scalable_dimension
-  service_namespace  = aws_appautoscaling_target.platform_api.service_namespace
-
-  target_tracking_scaling_policy_configuration {
-    predefined_metric_specification {
-      predefined_metric_type = "ECSServiceAverageMemoryUtilization"
-    }
-    target_value       = 70.0
-    scale_in_cooldown  = 300
-    scale_out_cooldown = 300
-  }
-}
-
 # Auto Scaling for Platform Worker
 resource "aws_appautoscaling_target" "platform_worker" {
   max_capacity       = var.platform_worker_max
@@ -498,38 +506,78 @@ resource "aws_appautoscaling_target" "platform_worker" {
   service_namespace  = "ecs"
 }
 
-resource "aws_appautoscaling_policy" "platform_worker_cpu" {
-  name               = "helium-${var.environment}-worker-cpu-scaling"
-  policy_type        = "TargetTrackingScaling"
+# Scales on the high-priority Celery backlog, published by the platform's `emit_queue_depth` task. Low-priority
+# work is allowed to wait, so it scales the worker only once it starts delaying high-priority tasks.
+resource "aws_appautoscaling_policy" "platform_worker_backlog_scale_out" {
+  name               = "helium-${var.environment}-worker-backlog-scale-out"
+  policy_type        = "StepScaling"
   resource_id        = aws_appautoscaling_target.platform_worker.resource_id
   scalable_dimension = aws_appautoscaling_target.platform_worker.scalable_dimension
   service_namespace  = aws_appautoscaling_target.platform_worker.service_namespace
 
-  target_tracking_scaling_policy_configuration {
-    predefined_metric_specification {
-      predefined_metric_type = "ECSServiceAverageCPUUtilization"
+  step_scaling_policy_configuration {
+    adjustment_type         = "ChangeInCapacity"
+    cooldown                = 300
+    metric_aggregation_type = "Maximum"
+
+    step_adjustment {
+      metric_interval_lower_bound = 0
+      scaling_adjustment          = 1
     }
-    target_value       = 70.0
-    scale_in_cooldown  = 300
-    scale_out_cooldown = 300
   }
 }
 
-resource "aws_appautoscaling_policy" "platform_worker_memory" {
-  name               = "helium-${var.environment}-worker-memory-scaling"
-  policy_type        = "TargetTrackingScaling"
+resource "aws_appautoscaling_policy" "platform_worker_backlog_scale_in" {
+  name               = "helium-${var.environment}-worker-backlog-scale-in"
+  policy_type        = "StepScaling"
   resource_id        = aws_appautoscaling_target.platform_worker.resource_id
   scalable_dimension = aws_appautoscaling_target.platform_worker.scalable_dimension
   service_namespace  = aws_appautoscaling_target.platform_worker.service_namespace
 
-  target_tracking_scaling_policy_configuration {
-    predefined_metric_specification {
-      predefined_metric_type = "ECSServiceAverageMemoryUtilization"
+  step_scaling_policy_configuration {
+    adjustment_type         = "ChangeInCapacity"
+    cooldown                = 900
+    metric_aggregation_type = "Maximum"
+
+    step_adjustment {
+      metric_interval_upper_bound = 0
+      scaling_adjustment          = -1
     }
-    target_value       = 80.0
-    scale_in_cooldown  = 300
-    scale_out_cooldown = 300
   }
+}
+
+resource "aws_cloudwatch_metric_alarm" "worker_backlog_high" {
+  alarm_name        = "helium-${var.environment}-worker-backlog-high"
+  alarm_description = "High-priority Celery backlog has held at or above the threshold; scales the worker out."
+
+  namespace   = "Helium/${var.environment}"
+  metric_name = "CeleryHighPriorityQueueDepth"
+  statistic   = "Maximum"
+
+  period              = 60
+  evaluation_periods  = 2
+  threshold           = 10
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "missing"
+
+  alarm_actions = [aws_appautoscaling_policy.platform_worker_backlog_scale_out.arn]
+}
+
+resource "aws_cloudwatch_metric_alarm" "worker_backlog_low" {
+  alarm_name        = "helium-${var.environment}-worker-backlog-low"
+  alarm_description = "High-priority Celery backlog has been empty; scales the worker in."
+
+  namespace   = "Helium/${var.environment}"
+  metric_name = "CeleryHighPriorityQueueDepth"
+  statistic   = "Maximum"
+
+  period              = 60
+  evaluation_periods  = 15
+  threshold           = 0
+  comparison_operator = "LessThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
+
+  alarm_actions = [aws_appautoscaling_policy.platform_worker_backlog_scale_in.arn]
 }
 
 # CloudWatch Logs Insights saved queries
@@ -573,20 +621,6 @@ resource "aws_cloudwatch_query_definition" "push_notifications" {
   EOT
 }
 
-# CloudWatch metric filter: emit a data point per Celery task exception so
-# the CloudWatch alarm below can detect failure spikes.
-resource "aws_cloudwatch_log_metric_filter" "celery_task_failures" {
-  name           = "helium-${var.environment}-celery-task-failures"
-  pattern        = "raised unexpected"
-  log_group_name = aws_cloudwatch_log_group.platform.name
-
-  metric_transformation {
-    name      = "CeleryTaskFailure"
-    namespace = "Helium/${var.environment}"
-    value     = "1"
-  }
-}
-
 resource "aws_sns_topic" "cloudwatch_alarms" {
   count = var.environment == "prod" ? 1 : 0
 
@@ -599,26 +633,6 @@ resource "aws_sns_topic_subscription" "cloudwatch_alarms_email" {
   topic_arn = aws_sns_topic.cloudwatch_alarms[0].arn
   protocol  = "email"
   endpoint  = "support@heliumedu.com"
-}
-
-resource "aws_cloudwatch_metric_alarm" "celery_task_failures" {
-  count = var.environment == "prod" ? 1 : 0
-
-  alarm_name        = "helium-${var.environment}-celery-task-failure-spike"
-  alarm_description = "More than 5 background task failures detected in the last hour. Celery workers and task processing should be investigated."
-
-  namespace   = "Helium/${var.environment}"
-  metric_name = "CeleryTaskFailure"
-  statistic   = "Sum"
-
-  period              = 3600
-  evaluation_periods  = 1
-  threshold           = 5
-  comparison_operator = "GreaterThanThreshold"
-  treat_missing_data  = "notBreaching"
-
-  alarm_actions = [aws_sns_topic.cloudwatch_alarms[0].arn]
-  ok_actions    = [aws_sns_topic.cloudwatch_alarms[0].arn]
 }
 
 # Alarms when the worker ECS service has no running tasks. AWS/ECS stops
@@ -644,29 +658,6 @@ resource "aws_cloudwatch_metric_alarm" "worker_tasks_down" {
   threshold           = 0.05
   comparison_operator = "LessThanThreshold"
   treat_missing_data  = "breaching"
-
-  alarm_actions = [aws_sns_topic.cloudwatch_alarms[0].arn]
-  ok_actions    = [aws_sns_topic.cloudwatch_alarms[0].arn]
-}
-
-resource "aws_cloudwatch_metric_alarm" "rds_low_storage" {
-  count = var.environment == "prod" ? 1 : 0
-
-  alarm_name        = "helium-${var.environment}-rds-low-storage"
-  alarm_description = "RDS free storage is below 2 GB. Expand allocated storage before the instance goes read-only."
-
-  namespace   = "AWS/RDS"
-  metric_name = "FreeStorageSpace"
-  dimensions = {
-    DBInstanceIdentifier = "helium-${var.environment}"
-  }
-  statistic = "Average"
-
-  period              = 300
-  evaluation_periods  = 3
-  threshold           = 2147483648
-  comparison_operator = "LessThanThreshold"
-  treat_missing_data  = "notBreaching"
 
   alarm_actions = [aws_sns_topic.cloudwatch_alarms[0].arn]
   ok_actions    = [aws_sns_topic.cloudwatch_alarms[0].arn]

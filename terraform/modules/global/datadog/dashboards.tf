@@ -50,7 +50,90 @@ resource "datadog_dashboard" "helium_heads_up" {
           show_legend   = true
           legend_layout = "auto"
           request {
-            q            = "sum:platform.request{$env, $staff, $authenticated, $user_agent, $client, $client_os} by {client,client_os}.as_count()"
+            formula {
+              formula_expression = "ios"
+              alias              = "iOS App"
+            }
+            formula {
+              formula_expression = "android"
+              alias              = "Android App"
+            }
+            formula {
+              formula_expression = "web"
+              alias              = "Web"
+            }
+            formula {
+              formula_expression = "connector"
+              alias              = "Connected App"
+            }
+            formula {
+              formula_expression = "api_token"
+              alias              = "API Token"
+            }
+            formula {
+              formula_expression = "crawlers"
+              alias              = "Crawlers"
+            }
+            formula {
+              formula_expression = "other + app_other"
+              alias              = "Other"
+            }
+            query {
+              metric_query {
+                data_source = "metrics"
+                name        = "ios"
+                query       = "sum:platform.request{$env, $staff, $authenticated, $user_agent, $client, $client_os, client:app, client_os:ios, !auth:api_token}.as_count()"
+              }
+            }
+            query {
+              metric_query {
+                data_source = "metrics"
+                name        = "android"
+                query       = "sum:platform.request{$env, $staff, $authenticated, $user_agent, $client, $client_os, client:app, client_os:android, !auth:api_token}.as_count()"
+              }
+            }
+            query {
+              metric_query {
+                data_source = "metrics"
+                name        = "web"
+                query       = "sum:platform.request{$env, $staff, $authenticated, $user_agent, $client, $client_os, client:web, !auth:api_token}.as_count()"
+              }
+            }
+            query {
+              metric_query {
+                data_source = "metrics"
+                name        = "connector"
+                query       = "default_zero(sum:platform.request{$env, $staff, $authenticated, $user_agent, $client, $client_os, client:connector, !auth:api_token}.as_count())"
+              }
+            }
+            query {
+              metric_query {
+                data_source = "metrics"
+                name        = "api_token"
+                query       = "default_zero(sum:platform.request{$env, $staff, $authenticated, $user_agent, $client, $client_os, auth:api_token}.as_count())"
+              }
+            }
+            query {
+              metric_query {
+                data_source = "metrics"
+                name        = "crawlers"
+                query       = "default_zero(sum:platform.request{$env, $staff, $authenticated, $user_agent, $client, $client_os, client:bot, !auth:api_token}.as_count())"
+              }
+            }
+            query {
+              metric_query {
+                data_source = "metrics"
+                name        = "other"
+                query       = "default_zero(sum:platform.request{$env, $staff, $authenticated, $user_agent, $client, $client_os, client:other, !auth:api_token}.as_count())"
+              }
+            }
+            query {
+              metric_query {
+                data_source = "metrics"
+                name        = "app_other"
+                query       = "default_zero(sum:platform.request{$env, $staff, $authenticated, $user_agent, $client, $client_os, client:app, client_os:other, !auth:api_token}.as_count())"
+              }
+            }
             display_type = "bars"
             style { palette = "dog_classic" }
           }
@@ -64,7 +147,50 @@ resource "datadog_dashboard" "helium_heads_up" {
           show_legend   = true
           legend_layout = "auto"
           request {
-            q            = "sum:platform.request{$env, $user_agent, $client, $client_os, status_code:200, method:post, path:auth.token*, !path:auth.token.refresh, !path:auth.token.blacklist} by {path,client,client_os}.as_count()"
+            formula {
+              formula_expression = "ios"
+              alias              = "iOS App"
+            }
+            formula {
+              formula_expression = "android"
+              alias              = "Android App"
+            }
+            formula {
+              formula_expression = "web"
+              alias              = "Web"
+            }
+            formula {
+              formula_expression = "other"
+              alias              = "Other"
+            }
+            query {
+              metric_query {
+                data_source = "metrics"
+                name        = "ios"
+                query       = "sum:platform.request{$env, $user_agent, $client, $client_os, status_code:200, method:post, path:auth.token*, !path:auth.token.refresh, !path:auth.token.blacklist, client:app, client_os:ios} by {path}.as_count()"
+              }
+            }
+            query {
+              metric_query {
+                data_source = "metrics"
+                name        = "android"
+                query       = "sum:platform.request{$env, $user_agent, $client, $client_os, status_code:200, method:post, path:auth.token*, !path:auth.token.refresh, !path:auth.token.blacklist, client:app, client_os:android} by {path}.as_count()"
+              }
+            }
+            query {
+              metric_query {
+                data_source = "metrics"
+                name        = "web"
+                query       = "sum:platform.request{$env, $user_agent, $client, $client_os, status_code:200, method:post, path:auth.token*, !path:auth.token.refresh, !path:auth.token.blacklist, client:web} by {path}.as_count()"
+              }
+            }
+            query {
+              metric_query {
+                data_source = "metrics"
+                name        = "other"
+                query       = "default_zero(sum:platform.request{$env, $user_agent, $client, $client_os, status_code:200, method:post, path:auth.token*, !path:auth.token.refresh, !path:auth.token.blacklist, !client:app, !client:web} by {path}.as_count())"
+              }
+            }
             display_type = "bars"
             style { palette = "dog_classic" }
           }
@@ -485,12 +611,21 @@ resource "datadog_dashboard" "helium_heads_up" {
           show_legend   = true
           legend_layout = "auto"
           request {
-            q            = "avg:platform.celery.queue.depth{$env}"
+            q            = "avg:platform.celery.queue.depth{$env, priority:high}"
             display_type = "line"
-            style { palette = "orange" }
+            style { palette = "warm" }
             metadata {
-              expression = "avg:platform.celery.queue.depth{$env}"
-              alias_name = "Queue Depth"
+              expression = "avg:platform.celery.queue.depth{$env, priority:high}"
+              alias_name = "High Priority"
+            }
+          }
+          request {
+            q            = "avg:platform.celery.queue.depth{$env, priority:low}"
+            display_type = "line"
+            style { palette = "cool" }
+            metadata {
+              expression = "avg:platform.celery.queue.depth{$env, priority:low}"
+              alias_name = "Low Priority"
             }
           }
         }
@@ -683,29 +818,29 @@ resource "datadog_dashboard" "helium_heads_up" {
           show_legend   = true
           legend_layout = "auto"
           request {
-            q            = "sum:aws.applicationelb.httpcode_elb_5xx{name:helium-$env.value}.as_count()"
+            q            = "sum:aws.applicationelb.httpcode_elb_5xx{name:helium-$env.value-api}.as_count()"
             display_type = "bars"
             style { palette = "warm" }
             metadata {
-              expression = "sum:aws.applicationelb.httpcode_elb_5xx{name:helium-$env.value}.as_count()"
+              expression = "sum:aws.applicationelb.httpcode_elb_5xx{name:helium-$env.value-api}.as_count()"
               alias_name = "ELB 5xx"
             }
           }
           request {
-            q            = "sum:aws.applicationelb.httpcode_target_5xx{name:helium-$env.value}.as_count()"
+            q            = "sum:aws.applicationelb.httpcode_target_5xx{name:helium-$env.value-api}.as_count()"
             display_type = "bars"
             style { palette = "warm" }
             metadata {
-              expression = "sum:aws.applicationelb.httpcode_target_5xx{name:helium-$env.value}.as_count()"
+              expression = "sum:aws.applicationelb.httpcode_target_5xx{name:helium-$env.value-api}.as_count()"
               alias_name = "Target 5xx"
             }
           }
           request {
-            q            = "sum:aws.applicationelb.target_connection_error_count{name:helium-$env.value}.as_count()"
+            q            = "sum:aws.applicationelb.target_connection_error_count{name:helium-$env.value-api}.as_count()"
             display_type = "bars"
             style { palette = "warm" }
             metadata {
-              expression = "sum:aws.applicationelb.target_connection_error_count{name:helium-$env.value}.as_count()"
+              expression = "sum:aws.applicationelb.target_connection_error_count{name:helium-$env.value-api}.as_count()"
               alias_name = "Connection Errors"
             }
           }
@@ -752,11 +887,11 @@ resource "datadog_dashboard" "helium_heads_up" {
           title_align = "left"
           show_legend = true
           request {
-            q            = "avg:aws.applicationelb.healthy_host_count{name:helium-$env.value}"
+            q            = "avg:aws.applicationelb.healthy_host_count{name:helium-$env.value-api}"
             display_type = "area"
             style { palette = "cool" }
             metadata {
-              expression = "avg:aws.applicationelb.healthy_host_count{name:helium-$env.value}"
+              expression = "avg:aws.applicationelb.healthy_host_count{name:helium-$env.value-api}"
               alias_name = "Healthy Targets"
             }
           }
@@ -769,11 +904,11 @@ resource "datadog_dashboard" "helium_heads_up" {
           title_align = "left"
           show_legend = true
           request {
-            q            = "avg:aws.applicationelb.active_connection_count{name:helium-$env.value}"
+            q            = "avg:aws.applicationelb.active_connection_count{name:helium-$env.value-api}"
             display_type = "line"
             style { palette = "purple" }
             metadata {
-              expression = "avg:aws.applicationelb.active_connection_count{name:helium-$env.value}"
+              expression = "avg:aws.applicationelb.active_connection_count{name:helium-$env.value-api}"
               alias_name = "Active Connections"
             }
           }
@@ -1059,6 +1194,47 @@ resource "datadog_dashboard" "helium_user_behavior" {
       }
       widget {
         timeseries_definition {
+          title         = "Cumulative Users"
+          title_size    = "16"
+          title_align   = "left"
+          show_legend   = true
+          legend_layout = "auto"
+          request {
+            q              = "avg:platform.users.cumulative{$env, milestone:total}.fill(last)"
+            display_type   = "line"
+            on_right_yaxis = true
+            style { palette = "cool" }
+            metadata {
+              expression = "avg:platform.users.cumulative{$env, milestone:total}.fill(last)"
+              alias_name = "Total users"
+            }
+          }
+          request {
+            q            = "avg:platform.users.cumulative{$env, milestone:30d}.fill(last)"
+            display_type = "line"
+            style { palette = "purple" }
+            metadata {
+              expression = "avg:platform.users.cumulative{$env, milestone:30d}.fill(last)"
+              alias_name = "Sustained (30+ days)"
+            }
+          }
+          request {
+            q            = "avg:platform.users.cumulative{$env, milestone:tourists}.fill(last)"
+            display_type = "line"
+            style { palette = "warm" }
+            metadata {
+              expression = "avg:platform.users.cumulative{$env, milestone:tourists}.fill(last)"
+              alias_name = "Tourists (left within 7 days)"
+            }
+          }
+          right_yaxis {
+            label        = "Total users"
+            include_zero = true
+          }
+        }
+      }
+      widget {
+        timeseries_definition {
           title         = "Platform Share (% of Authenticated Requests)"
           title_size    = "16"
           title_align   = "left"
@@ -1070,36 +1246,58 @@ resource "datadog_dashboard" "helium_user_behavior" {
           }
           request {
             formula {
-              formula_expression = "ios / (ios + android + web) * 100"
+              formula_expression = "ios / (ios + android + web + connector + api_token) * 100"
               alias              = "iOS App"
             }
             formula {
-              formula_expression = "android / (ios + android + web) * 100"
+              formula_expression = "android / (ios + android + web + connector + api_token) * 100"
               alias              = "Android App"
             }
             formula {
-              formula_expression = "web / (ios + android + web) * 100"
+              formula_expression = "web / (ios + android + web + connector + api_token) * 100"
               alias              = "Web"
+            }
+            formula {
+              formula_expression = "connector / (ios + android + web + connector + api_token) * 100"
+              alias              = "Connected App"
+            }
+            formula {
+              formula_expression = "api_token / (ios + android + web + connector + api_token) * 100"
+              alias              = "API Token"
             }
             query {
               metric_query {
                 data_source = "metrics"
                 name        = "ios"
-                query       = "sum:platform.request{$env, $staff, authenticated:true, client:app, client_os:ios}.as_count()"
+                query       = "sum:platform.request{$env, $staff, authenticated:true, client:app, client_os:ios, !auth:api_token}.as_count()"
               }
             }
             query {
               metric_query {
                 data_source = "metrics"
                 name        = "android"
-                query       = "sum:platform.request{$env, $staff, authenticated:true, client:app, client_os:android}.as_count()"
+                query       = "sum:platform.request{$env, $staff, authenticated:true, client:app, client_os:android, !auth:api_token}.as_count()"
               }
             }
             query {
               metric_query {
                 data_source = "metrics"
                 name        = "web"
-                query       = "sum:platform.request{$env, $staff, authenticated:true, client:web}.as_count()"
+                query       = "sum:platform.request{$env, $staff, authenticated:true, client:web, !auth:api_token}.as_count()"
+              }
+            }
+            query {
+              metric_query {
+                data_source = "metrics"
+                name        = "connector"
+                query       = "default_zero(sum:platform.request{$env, $staff, authenticated:true, client:connector, !auth:api_token}.as_count())"
+              }
+            }
+            query {
+              metric_query {
+                data_source = "metrics"
+                name        = "api_token"
+                query       = "default_zero(sum:platform.request{$env, $staff, authenticated:true, auth:api_token}.as_count())"
               }
             }
             display_type = "area"

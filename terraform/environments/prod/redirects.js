@@ -28,6 +28,31 @@ async function handler(event) {
         };
     } catch (err) {
         // No entry (or the store is unavailable): serve the site as usual
-        return request;
     }
+
+    if (!uri.endsWith('/')) {
+        return {
+            statusCode: 301,
+            statusDescription: 'Moved Permanently',
+            headers: {
+                location: { value: uri + '/' + toQueryString(request.querystring) }
+            }
+        };
+    }
+
+    return request;
+}
+
+function toQueryString(querystring) {
+    const pairs = [];
+    const keys = Object.keys(querystring);
+    for (let i = 0; i < keys.length; i++) {
+        const entry = querystring[keys[i]];
+        const values = entry.multiValue ? entry.multiValue : [entry];
+        for (let j = 0; j < values.length; j++) {
+            const value = values[j].value;
+            pairs.push(value === '' ? keys[i] : keys[i] + '=' + value);
+        }
+    }
+    return pairs.length ? '?' + pairs.join('&') : '';
 }

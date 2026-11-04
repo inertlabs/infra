@@ -22,43 +22,19 @@ resource "datadog_monitor" "low_email_traffic" {
   tags = ["managed_by:terraform", "alert_type:informational"]
 }
 
-resource "datadog_monitor" "token_api_low_traffic" {
-  name     = "Low Login Traffic (/token)"
+resource "datadog_monitor" "auth_low_traffic" {
+  name     = "Low Auth Traffic - {{path.name}}"
   type     = "query alert"
-  query    = "sum(last_24h):sum:platform.request{env:prod, status_code:200, method:post, path:auth.token}.as_count() < 5"
+  query    = "sum(last_24h):sum:platform.request{env:prod AND status_code:200 AND method:post AND path IN (auth.token,auth.token.refresh)} by {path}.as_count() < 5"
   message  = <<-EOT
-    Successful logins on /token are below {{ warn_threshold }} (warning) / {{ threshold }} (critical) in the last 24 hours.
+    Successful requests on {{path.name}} are below {{ warn_threshold }} (warning) / {{ threshold }} (critical) in the last 24 hours. No data means none succeeded at all.
 
     Notify: @alerts@heliumedu.com
   EOT
   priority = 5
 
   include_tags        = false
-  on_missing_data     = "default"
-  require_full_window = false
-  renotify_interval   = 1440
-
-  monitor_thresholds {
-    warning  = 10
-    critical = 5
-  }
-
-  tags = ["managed_by:terraform", "alert_type:informational"]
-}
-
-resource "datadog_monitor" "token_refresh_api_low_traffic" {
-  name     = "Low Session Refresh Traffic (/token/refresh)"
-  type     = "query alert"
-  query    = "sum(last_24h):sum:platform.request{env:prod, status_code:200, method:post, path:auth.token.refresh}.as_count() < 5"
-  message  = <<-EOT
-    Successful session refreshes on /token/refresh are below {{ warn_threshold }} (warning) / {{ threshold }} (critical) in the last 24 hours.
-
-    Notify: @alerts@heliumedu.com
-  EOT
-  priority = 5
-
-  include_tags        = false
-  on_missing_data     = "default"
+  on_missing_data     = "show_and_notify_no_data"
   require_full_window = false
   renotify_interval   = 1440
 
@@ -233,6 +209,52 @@ resource "datadog_monitor" "task_failures" {
   tags = ["managed_by:terraform", "alert_type:diagnostic"]
 }
 
+resource "datadog_monitor" "task_lost" {
+  name     = "Background Task Lost - {{name.name}}"
+  type     = "query alert"
+  query    = "sum(last_1h):sum:platform.task.lost{env:prod} by {name}.as_count() > 0"
+  message  = <<-EOT
+    The background task {{name.name}} died without finishing ({{ value }} in the last hour). The worker process running it was killed, most often for running out of memory, so the task's work (a reminder, an email, a sync) never happened.
+
+    Notify: @alerts@heliumedu.com
+  EOT
+  priority = 2
+
+  include_tags        = true
+  on_missing_data     = "default"
+  require_full_window = false
+  renotify_interval   = 1440
+
+  monitor_thresholds {
+    critical = 0
+  }
+
+  tags = ["managed_by:terraform", "alert_type:diagnostic"]
+}
+
+resource "datadog_monitor" "worker_metrics_missing" {
+  name     = "Worker Metrics Missing"
+  type     = "query alert"
+  query    = "sum(last_30m):sum:platform.task.timing.count{env:prod AND name:metrics.queue-depth}.as_count() < 1"
+  message  = <<-EOT
+    The worker has reported no metrics for 30 minutes, though it reports one every minute. Either the worker is down or its metrics are no longer reaching Datadog, and task failures would go unreported meanwhile.
+
+    Notify: @alerts@heliumedu.com
+  EOT
+  priority = 2
+
+  include_tags        = false
+  on_missing_data     = "show_and_notify_no_data"
+  require_full_window = false
+  renotify_interval   = 1440
+
+  monitor_thresholds {
+    critical = 1
+  }
+
+  tags = ["managed_by:terraform", "alert_type:diagnostic"]
+}
+
 resource "datadog_monitor" "scheduled_task_not_running" {
   name     = "Scheduled Task Not Running"
   type     = "query alert"
@@ -254,35 +276,6 @@ resource "datadog_monitor" "scheduled_task_not_running" {
   }
 
   tags = ["managed_by:terraform", "alert_type:diagnostic"]
-}
-
-resource "datadog_monitor" "worker_undersized" {
-  name     = "Worker Tasks Undersized"
-  type     = "query alert"
-  query    = "avg(last_1d):avg:aws.ecs.cpuutilization{clustername:helium_prod, servicename:*worker*} > 60"
-  message  = <<-EOT
-    Worker CPU utilization has averaged above {{ warn_threshold }}% (warning) / {{ threshold }}% (critical) for the last 24 hours.
-
-    This sustained high utilization indicates your worker tasks are undersized. Consider:
-    - Increasing task CPU allocation in ECS task definition
-    - Increasing Celery concurrency if memory allows
-    - Raising platform_worker_min for more baseline capacity
-
-    Notify: @alerts@heliumedu.com
-  EOT
-  priority = 4
-
-  include_tags        = false
-  on_missing_data     = "default"
-  require_full_window = false
-  renotify_interval   = 1440
-
-  monitor_thresholds {
-    warning  = 50
-    critical = 60
-  }
-
-  tags = ["managed_by:terraform", "alert_type:config"]
 }
 
 resource "datadog_monitor" "api_slow_responses" {
@@ -459,21 +452,12 @@ resource "datadog_monitor" "reminder_dispatch_saturation" {
   tags = ["managed_by:terraform", "alert_type:diagnostic"]
 }
 
-resource "datadog_monitor" "redis_needs_upgrade" {
-  name     = "Redis Instance Needs Upgrade"
+resource "datadog_monitor" "api_5xx_alb_child" {
+  name     = "API 5xx Error Spike - ALB (child)"
   type     = "query alert"
-  query    = "avg(last_1d):avg:aws.elasticache.database_memory_usage_percentage{replication_group:helium-prod} > 70"
-  message  = <<-EOT
-    Redis memory utilization has averaged above {{ warn_threshold }}% (warning) / {{ threshold }}% (critical) for the last 24 hours.
-
-    Sustained high memory usage indicates configuration changes needed:
-    - Review cache TTL settings (items not expiring)
-    - Check for Celery queue backlog
-    - Consider upgrading ElastiCache instance size
-
-    Notify: @alerts@heliumedu.com
-  EOT
-  priority = 4
+  query    = "sum(last_5m):(default_zero(sum:aws.applicationelb.httpcode_elb_5xx{name:helium-prod-api}.as_count()) + default_zero(sum:aws.applicationelb.httpcode_target_5xx{name:helium-prod-api}.as_count())) / (sum:aws.applicationelb.request_count{name:helium-prod-api}.as_count() + ${local.error_rate_smoothing_requests}) * 100 > 5"
+  message  = "ALB 5xx rate child monitor - see 'API 5xx Error Spike' composite monitor for alerts."
+  priority = 3
 
   include_tags        = false
   on_missing_data     = "default"
@@ -481,18 +465,17 @@ resource "datadog_monitor" "redis_needs_upgrade" {
   renotify_interval   = 1440
 
   monitor_thresholds {
-    warning  = 60
-    critical = 70
+    critical = 5
   }
 
-  tags = ["managed_by:terraform", "alert_type:config"]
+  tags = ["managed_by:terraform", "alert_type:diagnostic"]
 }
 
-resource "datadog_monitor" "api_5xx_alb_child" {
-  name     = "API 5xx Error Spike - ALB (child)"
+resource "datadog_monitor" "api_5xx_cloudfront_child" {
+  name     = "API 5xx Error Spike - CloudFront (child)"
   type     = "query alert"
-  query    = "sum(last_5m):(default_zero(sum:aws.applicationelb.httpcode_elb_5xx{name:helium-prod}.as_count()) + default_zero(sum:aws.applicationelb.httpcode_target_5xx{name:helium-prod}.as_count())) / (sum:aws.applicationelb.request_count{name:helium-prod}.as_count() + ${local.error_rate_smoothing_requests}) * 100 > 5"
-  message  = "ALB 5xx rate child monitor - see 'API 5xx Error Spike' composite monitor for alerts."
+  query    = "avg(last_15m):(sum:aws.cloudfront.requests{environment:prod,role:api}.rollup(sum, 60) * avg:aws.cloudfront.5xx_error_rate{environment:prod,role:api}.rollup(avg, 60) / 100) / (sum:aws.cloudfront.requests{environment:prod,role:api}.rollup(sum, 60) + ${local.error_rate_smoothing_requests}) * 100 > 5"
+  message  = "CloudFront 5xx rate child monitor - see 'API 5xx Error Spike' composite monitor for alerts."
   priority = 3
 
   include_tags        = false
@@ -510,13 +493,14 @@ resource "datadog_monitor" "api_5xx_alb_child" {
 resource "datadog_monitor" "api_5xx_spike" {
   name              = "API 5xx Error Spike"
   type              = "composite"
-  query             = "${datadog_monitor.server_error_spike.id} || ${datadog_monitor.api_5xx_alb_child.id}"
+  query             = "${datadog_monitor.server_error_spike.id} || ${datadog_monitor.api_5xx_alb_child.id} || ${datadog_monitor.api_5xx_cloudfront_child.id}"
   renotify_interval = 1440
   message           = <<-EOT
     API 5xx error spike detected. Investigate:
     - App-level 500s: the platform may be experiencing errors (check Sentry)
     - ALB ELB 5xx: ALB-generated errors (502/503/504); ECS targets may be unhealthy or unreachable
     - ALB Target 5xx: backend returning 5xx as seen by the ALB
+    - CloudFront 5xx: edge errors, including CloudFront unable to reach the internal ALB
 
     Notify: @alerts@heliumedu.com
   EOT
@@ -525,10 +509,35 @@ resource "datadog_monitor" "api_5xx_spike" {
   tags = ["managed_by:terraform", "alert_type:diagnostic"]
 }
 
+resource "datadog_monitor" "connector_5xx_spike" {
+  name     = "Connector 5xx Error Rate Elevated"
+  type     = "query alert"
+  query    = "avg(last_15m):(sum:aws.cloudfront.requests{environment:prod,role:connector}.rollup(sum, 60) * avg:aws.cloudfront.5xx_error_rate{environment:prod,role:connector}.rollup(avg, 60) / 100) / (sum:aws.cloudfront.requests{environment:prod,role:connector}.rollup(sum, 60) + ${local.error_rate_smoothing_requests}) * 100 > 5"
+  message  = <<-EOT
+    The connector (mcp.heliumedu.com) 5xx error rate has exceeded {{ threshold }}% over the last 15 minutes. Investigate:
+    - Lambda errors or timeouts: check the helium-prod-connector logs in CloudWatch
+    - Helium's API unreachable: the connector answers 500 when it can't verify a token (see API 5xx Error Spike)
+
+    Notify: @alerts@heliumedu.com
+  EOT
+  priority = 2
+
+  include_tags        = false
+  on_missing_data     = "default"
+  require_full_window = false
+  renotify_interval   = 1440
+
+  monitor_thresholds {
+    critical = 5
+  }
+
+  tags = ["managed_by:terraform", "alert_type:diagnostic"]
+}
+
 resource "datadog_monitor" "frontend_5xx_spike" {
   name     = "Frontend 5xx Error Rate Elevated"
   type     = "query alert"
-  query    = "avg(last_15m):(sum:aws.cloudfront.requests{environment:prod} by {distributionid}.rollup(sum, 60) * avg:aws.cloudfront.5xx_error_rate{environment:prod} by {distributionid}.rollup(avg, 60) / 100) / (sum:aws.cloudfront.requests{environment:prod} by {distributionid}.rollup(sum, 60) + ${local.error_rate_smoothing_requests}) * 100 > 5"
+  query    = "avg(last_15m):(sum:aws.cloudfront.requests{environment:prod,!role:api,!role:connector} by {distributionid}.rollup(sum, 60) * avg:aws.cloudfront.5xx_error_rate{environment:prod,!role:api,!role:connector} by {distributionid}.rollup(avg, 60) / 100) / (sum:aws.cloudfront.requests{environment:prod,!role:api,!role:connector} by {distributionid}.rollup(sum, 60) + ${local.error_rate_smoothing_requests}) * 100 > 5"
   message  = <<-EOT
     CloudFront 5xx error rate for distribution {{distributionid.name}} has exceeded {{ threshold }}% over the last 15 minutes. The frontend S3 origin may be unavailable or misconfigured.
 
@@ -623,35 +632,6 @@ resource "datadog_monitor" "support_contact_abuse" {
   tags = ["managed_by:terraform", "alert_type:diagnostic"]
 }
 
-resource "datadog_monitor" "rds_connection_config" {
-  name     = "RDS Connection Configuration Wrong"
-  type     = "query alert"
-  query    = "avg(last_1d):avg:aws.rds.database_connections{name:helium-prod} > 55"
-  message  = <<-EOT
-    RDS connections have averaged above {{ warn_threshold }} (warning) / {{ threshold }} (critical) for the last 24 hours (max ~66 for db.t4g.micro).
-
-    Sustained high connection count indicates configuration changes needed:
-    - Reduce Gunicorn workers/threads or Celery concurrency
-    - Check for connection leaks in application code
-    - Consider upgrading RDS instance size (and updating this monitor's thresholds)
-
-    Notify: @alerts@heliumedu.com
-  EOT
-  priority = 4
-
-  include_tags        = false
-  on_missing_data     = "default"
-  require_full_window = false
-  renotify_interval   = 1440
-
-  monitor_thresholds {
-    warning  = 45
-    critical = 55
-  }
-
-  tags = ["managed_by:terraform", "alert_type:config"]
-}
-
 resource "datadog_monitor" "client_4xx_anomaly" {
   name     = "Client 4xx Error Anomaly"
   type     = "query alert"
@@ -735,52 +715,6 @@ resource "datadog_monitor" "high_priority_queue_wait" {
   tags = ["managed_by:terraform", "alert_type:config"]
 }
 
-resource "datadog_monitor" "alb_dns_drift" {
-  name     = "ALB DNS Drift - Orphaned Address"
-  type     = "query alert"
-  query    = "max(last_90m):max:helium.alb.dns_drift{env:prod,kind:orphaned} > 0"
-  message  = <<-EOT
-    The load balancer advertises an address in DNS with no interface behind it, so clients resolving it hang until they time out. Run bin/check-alb-dns.sh in the infra repo and follow docs/helium-alb-dns.md. No data means the check itself stopped running.
-
-    Notify: @alerts@heliumedu.com
-  EOT
-  priority = 2
-
-  include_tags        = false
-  on_missing_data     = "show_and_notify_no_data"
-  require_full_window = false
-  renotify_interval   = 1440
-
-  monitor_thresholds {
-    critical = 0
-  }
-
-  tags = ["managed_by:terraform", "alert_type:diagnostic"]
-}
-
-resource "datadog_monitor" "alb_dns_unadvertised" {
-  name     = "ALB DNS Drift - Unadvertised Nodes"
-  type     = "query alert"
-  query    = "min(last_6h):max:helium.alb.dns_drift{env:prod,kind:unadvertised} > 0"
-  message  = <<-EOT
-    Load balancer nodes have been attached but absent from DNS for 6 hours, the early sign of the record set no longer tracking node replacements. Run bin/check-alb-dns.sh in the infra repo and follow docs/helium-alb-dns.md.
-
-    Notify: @alerts@heliumedu.com
-  EOT
-  priority = 3
-
-  include_tags        = false
-  on_missing_data     = "default"
-  require_full_window = false
-  renotify_interval   = 1440
-
-  monitor_thresholds {
-    critical = 0
-  }
-
-  tags = ["managed_by:terraform", "alert_type:diagnostic"]
-}
-
 resource "datadog_monitor" "canary_failing" {
   name     = "Canary Tests Failing"
   type     = "query alert"
@@ -802,5 +736,191 @@ resource "datadog_monitor" "canary_failing" {
   }
 
   tags = ["managed_by:terraform", "alert_type:diagnostic"]
+}
+
+# Capacity: one monitor per finite resource, each naming the setting that raises its ceiling. Limits
+# are read from the live prod instances, so they update on the next apply of this stack after a resize.
+
+data "aws_db_instance" "prod" {
+  db_instance_identifier = "helium-prod"
+}
+
+data "aws_ec2_instance_type" "prod_db" {
+  instance_type = trimprefix(data.aws_db_instance.prod.db_instance_class, "db.")
+}
+
+locals {
+  # MySQL's default max_connections is DBInstanceClassMemory / 12582880. RDS reserves some memory
+  # before computing it, so the instance's full memory yields a slight overestimate.
+  rds_max_connections_estimate = floor(data.aws_ec2_instance_type.prod_db.memory_size * 1048576 / 12582880)
+  rds_allocated_storage_bytes  = data.aws_db_instance.prod.allocated_storage * 1073741824
+}
+
+resource "datadog_monitor" "ecs_cpu" {
+  name     = "Capacity - ECS CPU - {{servicename.name}}"
+  type     = "query alert"
+  query    = "avg(last_1h):avg:aws.ecs.cpuutilization{clustername:helium_prod} by {servicename} > 90"
+  message  = <<-EOT
+    {{servicename.name}} CPU has averaged above {{ warn_threshold }}% (warning) / {{ threshold }}% (critical) for the last hour.
+
+    Autoscaling adds tasks above 70%, so CPU only holds here when the service is at its max task count or cannot scale:
+    - Raise platform_host_max / platform_worker_max in the prod environment
+    - Increase task CPU in the ECS task definition
+    - For the worker, check for a runaway or newly expensive task
+
+    Notify: @alerts@heliumedu.com
+  EOT
+  priority = 3
+
+  include_tags        = false
+  on_missing_data     = "default"
+  require_full_window = false
+  renotify_interval   = 1440
+
+  monitor_thresholds {
+    warning  = 80
+    critical = 90
+  }
+
+  tags = ["managed_by:terraform", "alert_type:capacity"]
+}
+
+resource "datadog_monitor" "ecs_memory" {
+  name     = "Capacity - ECS Memory - {{servicename.name}}"
+  type     = "query alert"
+  query    = "avg(last_1h):avg:aws.ecs.memory_utilization{clustername:helium_prod} by {servicename} > 95"
+  message  = <<-EOT
+    {{servicename.name}} memory has averaged above {{ warn_threshold }}% (warning) / {{ threshold }}% (critical) for the last hour. Tasks reaching 100% are killed and replaced, dropping in-flight work.
+
+    - Increase task memory in the ECS task definition
+    - Lower GUNICORN_WORKERS / GUNICORN_THREADS (API) or CELERY_CONCURRENCY (worker)
+    - Check for a leak: memory that keeps climbing with task uptime rather than with traffic
+
+    Notify: @alerts@heliumedu.com
+  EOT
+  priority = 3
+
+  include_tags        = false
+  on_missing_data     = "default"
+  require_full_window = false
+  renotify_interval   = 1440
+
+  monitor_thresholds {
+    warning  = 85
+    critical = 95
+  }
+
+  tags = ["managed_by:terraform", "alert_type:capacity"]
+}
+
+resource "datadog_monitor" "rds_cpu" {
+  name     = "Capacity - RDS CPU"
+  type     = "query alert"
+  query    = "avg(last_1d):avg:aws.rds.cpuutilization{dbinstanceidentifier:${data.aws_db_instance.prod.db_instance_identifier}} > 60"
+  message  = <<-EOT
+    RDS CPU has averaged above {{ warn_threshold }}% (warning) / {{ threshold }}% (critical) for the last 24 hours on ${data.aws_db_instance.prod.db_instance_class}.
+
+    - Check Sentry and Performance Insights for slow or N+1 queries
+    - Raise db_instance_size in the prod environment
+
+    Notify: @alerts@heliumedu.com
+  EOT
+  priority = 4
+
+  include_tags        = false
+  on_missing_data     = "default"
+  require_full_window = false
+  renotify_interval   = 1440
+
+  monitor_thresholds {
+    warning  = 40
+    critical = 60
+  }
+
+  tags = ["managed_by:terraform", "alert_type:capacity"]
+}
+
+resource "datadog_monitor" "rds_connections" {
+  name     = "Capacity - RDS Connections"
+  type     = "query alert"
+  query    = "max(last_1h):max:aws.rds.database_connections{dbinstanceidentifier:${data.aws_db_instance.prod.db_instance_identifier}} > ${floor(local.rds_max_connections_estimate * 0.75)}"
+  message  = <<-EOT
+    RDS connections have peaked above {{ warn_threshold }} (warning) / {{ threshold }} (critical) in the last hour, against an estimated limit of ${local.rds_max_connections_estimate} for ${data.aws_db_instance.prod.db_instance_class}.
+
+    Each Gunicorn thread holds a persistent connection (CONN_MAX_AGE), so connections grow with API task count:
+    - Lower platform_host_max, or GUNICORN_WORKERS / GUNICORN_THREADS
+    - Check for connection leaks in application code
+    - Raise db_instance_size in the prod environment
+
+    Notify: @alerts@heliumedu.com
+  EOT
+  priority = 3
+
+  include_tags        = false
+  on_missing_data     = "default"
+  require_full_window = false
+  renotify_interval   = 1440
+
+  monitor_thresholds {
+    warning  = floor(local.rds_max_connections_estimate * 0.6)
+    critical = floor(local.rds_max_connections_estimate * 0.75)
+  }
+
+  tags = ["managed_by:terraform", "alert_type:capacity"]
+}
+
+resource "datadog_monitor" "rds_storage" {
+  name     = "Capacity - RDS Storage"
+  type     = "query alert"
+  query    = "min(last_1h):min:aws.rds.free_storage_space{dbinstanceidentifier:${data.aws_db_instance.prod.db_instance_identifier}} < ${floor(local.rds_allocated_storage_bytes * 0.1)}"
+  message  = <<-EOT
+    RDS free storage is below 20% (warning) / 10% (critical) of its ${data.aws_db_instance.prod.allocated_storage} GiB allocation. The instance goes read-only when it runs out.
+
+    - Raise the RDS allocated storage
+    - Check for runaway table growth
+
+    Notify: @alerts@heliumedu.com
+  EOT
+  priority = 2
+
+  include_tags        = false
+  on_missing_data     = "show_and_notify_no_data"
+  require_full_window = false
+  renotify_interval   = 1440
+
+  monitor_thresholds {
+    warning  = floor(local.rds_allocated_storage_bytes * 0.2)
+    critical = floor(local.rds_allocated_storage_bytes * 0.1)
+  }
+
+  tags = ["managed_by:terraform", "alert_type:capacity"]
+}
+
+resource "datadog_monitor" "redis_memory" {
+  name     = "Capacity - Redis Memory"
+  type     = "query alert"
+  query    = "avg(last_1d):avg:aws.elasticache.database_memory_usage_percentage{replication_group:helium-prod} > 70"
+  message  = <<-EOT
+    Redis memory utilization has averaged above {{ warn_threshold }}% (warning) / {{ threshold }}% (critical) for the last 24 hours.
+
+    - Review cache TTL settings (items not expiring)
+    - Check for Celery queue backlog
+    - Raise cache_instance_size in the prod environment
+
+    Notify: @alerts@heliumedu.com
+  EOT
+  priority = 4
+
+  include_tags        = false
+  on_missing_data     = "default"
+  require_full_window = false
+  renotify_interval   = 1440
+
+  monitor_thresholds {
+    warning  = 60
+    critical = 70
+  }
+
+  tags = ["managed_by:terraform", "alert_type:capacity"]
 }
 

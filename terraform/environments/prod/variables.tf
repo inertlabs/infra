@@ -1,11 +1,16 @@
 variable "helium_version" {
   description = "The container version. Bumping this will trigger a deploy."
-  default     = "2.6.6"
+  default     = "2.7.40"
 }
 
 variable "minimum_supported_version" {
   description = "Oldest client version the API still supports; older clients are forced to update. 0.0.0 disables the gate."
-  default     = "3.8.0"
+  default     = "3.11.4"
+}
+
+variable "connector_version" {
+  description = "The connector version. Bumping this will trigger a deploy."
+  default     = "1.2.11"
 }
 
 variable "environment" {
@@ -64,6 +69,26 @@ variable "num_cache_nodes" {
 variable "cache_instance_size" {
   description = "Instance size for cache"
   default     = "cache.t4g.micro"
+}
+
+variable "platform_host_min" {
+  description = "Minimum number of platform API hosts for autoscaling"
+  default     = 2
+}
+
+variable "platform_host_max" {
+  description = "Maximum number of platform API hosts for autoscaling"
+  default     = 4
+}
+
+variable "platform_worker_min" {
+  description = "Minimum number of platform worker hosts for autoscaling"
+  default     = 1
+}
+
+variable "platform_worker_max" {
+  description = "Maximum number of platform worker hosts for autoscaling"
+  default     = 1
 }
 
 variable "request_timeout_seconds" {
