@@ -80,52 +80,40 @@ jobs:
                 --image-ids "$batch"
             done
 
-  prune-s3:
-    name: Prune S3 (frontend-web)
+  prune-connector:
+    name: Prune S3 (connector)
 
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
     steps:
-      - name: Prune old build artifacts
-        run: |
-          PREFIX="helium/frontend-web/"
+      - uses: actions/checkout@v6
 
-          VERSIONS=$(aws s3api list-objects-v2 \
+      - name: Prune old Lambda packages
+        run: |
+          PREFIX="helium/connector/"
+          PINNED=$(sed -n '/variable "connector_version"/,/}/s/.*default *= *"\(.*\)".*/\1/p' terraform/environments/prod/variables.tf)
+          if [ -z "$PINNED" ]; then
+            echo "Couldn't read prod's connector_version; refusing to prune."
+            exit 1
+          fi
+          echo "Prod runs connector $PINNED; its package is always kept."
+
+          KEYS=$(aws s3api list-objects-v2 \
             --bucket heliumedu \
             --prefix "$PREFIX" \
-            --delimiter "/" \
-            --query 'CommonPrefixes[].Prefix' \
-            --output json)
+            --query 'sort_by(Contents, &LastModified)[].Key' \
+            --output json | jq -r '.[]' | grep -vx "${PREFIX}connector-${PINNED}.zip")
 
-          TOTAL=$(echo "$VERSIONS" | jq length)
-          echo "Total versions in s3://heliumedu/${PREFIX}: $TOTAL"
+          TOTAL=$(echo "$KEYS" | grep -c . || true)
+          echo "Packages in s3://heliumedu/${PREFIX} besides prod's: $TOTAL"
 
-          if [ "$TOTAL" -le "$KEEP_COUNT" ]; then
+          if [ "$TOTAL" -lt "$KEEP_COUNT" ]; then
             echo "Within retention limit ($KEEP_COUNT), nothing to prune."
             exit 0
           fi
 
-          SORTED=$(echo "$VERSIONS" | jq -r '.[]' | while IFS= read -r prefix; do
-            LATEST=$(aws s3api list-objects-v2 \
-              --bucket heliumedu \
-              --prefix "$prefix" \
-              --query 'sort_by(Contents, &LastModified) | [-1].LastModified' \
-              --output text)
-            echo "$LATEST $prefix"
-          done | sort -r)
-
-          TO_DELETE=$(echo "$SORTED" | tail -n +$((KEEP_COUNT + 1)) | awk '{print $2}')
-
-          if [ -z "$TO_DELETE" ]; then
-            echo "No versions eligible for pruning."
-            exit 0
-          fi
-
-          DELETE_COUNT=$(echo "$TO_DELETE" | wc -l | tr -d ' ')
-          echo "Pruning $DELETE_COUNT versions:"
-
-          echo "$TO_DELETE" | while IFS= read -r prefix; do
-            echo "  Deleting s3://heliumedu/${prefix}"
-            aws s3 rm "s3://heliumedu/${prefix}" --recursive
+          echo "$KEYS" | head -n $((TOTAL - KEEP_COUNT + 1)) | while IFS= read -r key; do
+            echo "  Deleting s3://heliumedu/${key}"
+            aws s3 rm "s3://heliumedu/${key}"
           done
