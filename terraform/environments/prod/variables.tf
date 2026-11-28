@@ -1,6 +1,6 @@
 variable "helium_version" {
   description = "The container version. Bumping this will trigger a deploy."
-  default     = "2.8.3"
+  default     = "2.9.25"
 }
 
 variable "minimum_supported_version" {
@@ -10,7 +10,7 @@ variable "minimum_supported_version" {
 
 variable "connector_version" {
   description = "The connector version. Bumping this will trigger a deploy."
-  default     = "1.2.20"
+  default     = "2.0.3"
 }
 
 variable "environment" {

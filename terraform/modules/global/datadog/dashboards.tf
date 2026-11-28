@@ -767,16 +767,16 @@ resource "datadog_dashboard" "helium_heads_up" {
           show_legend   = true
           legend_layout = "auto"
           request {
-            q            = "sum:platform.feed.ical.failed{$env} by {reason}.as_count()"
+            q            = "sum:platform.external_calendar.fetch.failed{$env} by {reason}.as_count()"
             display_type = "bars"
             style { palette = "orange" }
           }
           request {
-            q            = "sum:platform.feed.ical.disabled{$env}.as_count()"
+            q            = "sum:platform.external_calendar.disabled{$env}.as_count()"
             display_type = "line"
             style { palette = "grey" }
             metadata {
-              expression = "sum:platform.feed.ical.disabled{$env}.as_count()"
+              expression = "sum:platform.external_calendar.disabled{$env}.as_count()"
               alias_name = "Calendars Disabled"
             }
           }
@@ -1190,6 +1190,15 @@ resource "datadog_dashboard" "helium_user_behavior" {
               alias_name = "6 months"
             }
           }
+          request {
+            q            = "avg:platform.users.active{$env, $staff, window:365d}.fill(last)"
+            display_type = "line"
+            style { palette = "purple" }
+            metadata {
+              expression = "avg:platform.users.active{$env, $staff, window:365d}.fill(last)"
+              alias_name = "12 months"
+            }
+          }
         }
       }
       widget {
@@ -1203,7 +1212,10 @@ resource "datadog_dashboard" "helium_user_behavior" {
             q              = "avg:platform.users.cumulative{$env, milestone:total}.fill(last)"
             display_type   = "line"
             on_right_yaxis = true
-            style { palette = "cool" }
+            style {
+              palette   = "cool"
+              line_type = "dashed"
+            }
             metadata {
               expression = "avg:platform.users.cumulative{$env, milestone:total}.fill(last)"
               alias_name = "Total users"
@@ -1414,11 +1426,11 @@ resource "datadog_dashboard" "helium_user_behavior" {
             style { palette = "dog_classic" }
           }
           request {
-            q            = "sum:platform.action.review_prompt.flagged{$env}.as_count()"
+            q            = "sum:platform.action.review_prompt.flagged{$env} by {client_os}.as_count()"
             display_type = "line"
             style { palette = "grey" }
             metadata {
-              expression = "sum:platform.action.review_prompt.flagged{$env}.as_count()"
+              expression = "sum:platform.action.review_prompt.flagged{$env} by {client_os}.as_count()"
               alias_name = "Flagged"
             }
           }
@@ -1916,6 +1928,50 @@ resource "datadog_dashboard" "helium_user_behavior" {
           custom_unit = "%"
           request {
             q          = "avg:platform.users.adoption.grade_tracking.pct{$env, $staff, $adoption_window}.fill(last)"
+            aggregator = "last"
+            conditional_formats {
+              comparator      = "<="
+              value           = 3
+              palette         = "custom_bg"
+              custom_bg_color = "#d63535"
+              custom_fg_color = "#ffffff"
+            }
+            conditional_formats {
+              comparator      = "<="
+              value           = 10
+              palette         = "custom_bg"
+              custom_bg_color = "#cc6600"
+              custom_fg_color = "#ffffff"
+            }
+            conditional_formats {
+              comparator      = "<="
+              value           = 25
+              palette         = "custom_bg"
+              custom_bg_color = "#3573b3"
+              custom_fg_color = "#ffffff"
+            }
+            conditional_formats {
+              comparator      = ">"
+              value           = 25
+              palette         = "custom_bg"
+              custom_bg_color = "#2e8540"
+              custom_fg_color = "#ffffff"
+            }
+          }
+          timeseries_background {
+            type = "area"
+          }
+        }
+      }
+      widget {
+        query_value_definition {
+          title       = "GPA"
+          title_size  = "16"
+          title_align = "left"
+          precision   = 0
+          custom_unit = "%"
+          request {
+            q          = "avg:platform.users.adoption.gpa.pct{$env, $staff, $adoption_window}.fill(last)"
             aggregator = "last"
             conditional_formats {
               comparator      = "<="
