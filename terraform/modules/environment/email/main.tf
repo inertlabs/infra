@@ -18,6 +18,8 @@ resource "aws_route53_record" "heliumedu_com_spf" {
   records = [
     "v=spf1 include:spf.privateemail.com ~all",
     "google-site-verification=p6FCLhAIbpVFDJ5LCFy945kkaLOqLhzrVBdn8e4lhwk",
+    "v=MCPv1; k=ed25519; p=i0aazasaW7jo++nUxr15Dfn+Y/QdzBcbGCJnNiIutBg=",
+    "mcptry-verify=SdOqtyjG10xt8TyUXn-CgktpKe0JLLKh",
   ]
 }
 

@@ -82,3 +82,20 @@ instead, set `PLATFORM=amd64`.
 
 For more information on deploying a hosted, fully functional `prod`-like environment, see
 [the `prod` Terraform Workspace](https://github.com/inertlabs/infra/tree/main/terraform/environments/prod#readme).
+
+## Self-Hosting
+
+Helium can run on your own domain (for example, a school's), but each part takes a different amount of work:
+
+- **Infrastructure**: fork this repo. The Terraform is written for Helium's own domains, so its modules and `prod`'s
+  `main.tf` hard-code `heliumedu` in Route 53 zones, certificates, CloudFront, SES, S3 bucket names, and the
+  CloudWatch alarm email, and each environment's `backend.tf` uses Helium's Terraform Cloud organization. Replace
+  those, then pass the `platform`'s Self-Hosting variables to the containers
+  (`terraform/modules/environment/ecs`). Push the `platform` images to your own ECR (or point the task definitions
+  at [Helium's public ones](https://gallery.ecr.aws/heliumedu/)).
+- **Backend**: configured with environment variables, no code changes. See [the `platform`'s
+  Self-Hosting section](https://github.com/inertlabs/platform#self-hosting).
+- **Web app**: one build variable pointing it at your `platform`. See
+  [the `frontend`'s README](https://github.com/inertlabs/frontend#building-against-your-own-platform).
+- **Mobile apps**: Helium's published apps only talk to Helium's servers, so mobile on your own `platform` means
+  publishing your own apps. See [the `frontend`'s README](https://github.com/inertlabs/frontend#building-against-your-own-platform).
