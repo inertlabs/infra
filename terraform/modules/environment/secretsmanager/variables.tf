@@ -71,6 +71,16 @@ variable "jsm_api_token" {
   default = null
 }
 
+variable "apple_sign_in_private_key" {
+  type    = string
+  default = null
+}
+
+variable "oauth_token_encryption_key" {
+  type    = string
+  default = null
+}
+
 variable "firebase_project_id" {
   type = string
 }

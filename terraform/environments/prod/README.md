@@ -32,6 +32,8 @@ These may also be defined:
 
   - `SENTRY_DSN` (the Platform Sentry DSN)
   - `JSM_API_TOKEN` (the Jira Service Management token, for the support contact form)
+  - `APPLE_SIGN_IN_PRIVATE_KEY`, `OAUTH_TOKEN_ENCRYPTION_KEY` (the Sign in with Apple `.p8` key and a Fernet key, to
+    revoke Apple sign-ins when accounts are deleted)
   - `GA4_MEASUREMENT_ID`, `GA4_API_SECRET` (the backend Google Analytics measurement ID and API secret)
 
 Once all of the above is configured, you can trigger Terraform to provision the new environment by executing:

@@ -131,6 +131,18 @@ variable "JSM_API_TOKEN" {
   sensitive   = true
 }
 
+variable "APPLE_SIGN_IN_PRIVATE_KEY" {
+  description = "The Sign in with Apple private key (.p8 contents)"
+  default     = null
+  sensitive   = true
+}
+
+variable "OAUTH_TOKEN_ENCRYPTION_KEY" {
+  description = "The Fernet key that encrypts stored OAuth refresh tokens"
+  default     = null
+  sensitive   = true
+}
+
 variable "FIREBASE_PROJECT_ID" {
   description = "The Firebase project ID"
   sensitive   = true
