@@ -23,7 +23,8 @@ resource "aws_db_instance" "helium" {
   username                    = random_string.username.result
   password                    = random_password.password.result
   storage_encrypted           = true
-  skip_final_snapshot         = true
+  skip_final_snapshot         = var.environment != "prod"
+  final_snapshot_identifier   = "helium-${var.environment}-final"
   auto_minor_version_upgrade  = true
   allow_major_version_upgrade = true
   deletion_protection         = true

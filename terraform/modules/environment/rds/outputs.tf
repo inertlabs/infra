@@ -1,5 +1,6 @@
 output "db_username" {
-  value = random_string.username.result
+  value     = random_string.username.result
+  sensitive = true
 }
 
 output "db_password" {
