@@ -1,6 +1,6 @@
 variable "helium_version" {
   description = "The container version. Bumping this will trigger a deploy."
-  default     = "2.11.3"
+  default     = "2.11.4"
 }
 
 variable "minimum_supported_version" {
