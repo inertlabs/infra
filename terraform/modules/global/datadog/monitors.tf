@@ -330,7 +330,7 @@ resource "datadog_monitor" "scheduled_task_not_running" {
 resource "datadog_monitor" "api_slow_responses" {
   name     = "${local.notify.degraded.label} API Response Times Degraded - {{path.name}}"
   type     = "query alert"
-  query    = "avg(last_1d):median_9(avg:platform.request.timing.avg{env:prod, !path:importexport.*, !path:api.common.support.contact, !path:auth.user.delete, !path:auth.user.delete.*, !path:auth.user.oauthproviders, !path:auth.user.oauthproviders.*, !path:planner.events.delete.all, !path:auth.token, !path:auth.user.register, !path:auth.user.forgot.confirm} by {path}.rollup(avg, 3600)) > 500"
+  query    = "avg(last_1d):median_9(avg:platform.request.timing.avg{env:prod, !path:importexport.*, !path:api.common.support.contact, !path:auth.user.delete, !path:auth.user.delete.*, !path:auth.user.oauthproviders, !path:auth.user.oauthproviders.*, !path:auth.token.oauth, !path:feed.private.all.ics, !path:planner.events.delete.all, !path:auth.token, !path:auth.user.register, !path:auth.user.forgot.confirm} by {path}.rollup(avg, 3600)) > 500"
   message  = <<-EOT
     Response times for {{path.name}} have held above {{ warn_threshold }}ms (warning) / {{ threshold }}ms (critical) over the last 24 hours, outliers excluded.
 
@@ -418,6 +418,38 @@ resource "datadog_monitor" "auth_slow_responses" {
   monitor_thresholds {
     warning  = 800
     critical = 1500
+  }
+
+  tags = ["managed_by:terraform", "alert_type:config"]
+}
+
+resource "datadog_monitor" "heavy_route_slow_responses" {
+  name     = "${local.notify.degraded.label} Heavy Route Response Times Degraded - {{path.name}}"
+  type     = "query alert"
+  query    = "avg(last_1d):median_9(avg:platform.request.timing.avg{env:prod AND (path:auth.token.oauth OR path:auth.user.oauthproviders OR path:auth.user.oauthproviders.* OR path:feed.private.all.ics)} by {path}.rollup(avg, 3600)) > 2000"
+  message  = <<-EOT
+    Response times for {{path.name}} have held above {{ warn_threshold }}ms (warning) / {{ threshold }}ms (critical) over the last 24 hours, outliers excluded.
+
+    These paths wait on Firebase or build the Helium Feed from all three Feeds; above this threshold, work has been added on top of that baseline:
+    - Firebase latency, or a new synchronous Firebase call (check Sentry for slow http.client spans)
+    - N+1 growth in the Feed builders, or Feeds large enough to need server-side caching
+    - API tasks may be undersized
+
+    ${local.notify.degraded.message}
+  EOT
+  priority = local.notify.degraded.priority
+
+  include_tags         = false
+  on_missing_data      = "default"
+  require_full_window  = false
+  renotify_interval    = local.notify.degraded.renotify_interval
+  renotify_occurrences = local.notify.degraded.renotify_occurrences
+  renotify_statuses    = local.notify.degraded.renotify_statuses
+  escalation_message   = local.notify.degraded.escalation_message
+
+  monitor_thresholds {
+    warning  = 1000
+    critical = 2000
   }
 
   tags = ["managed_by:terraform", "alert_type:config"]
