@@ -10,7 +10,7 @@ variable "minimum_supported_version" {
 
 variable "connector_version" {
   description = "The connector version. Bumping this will trigger a deploy."
-  default     = "2.0.8"
+  default     = "2.0.9"
 }
 
 variable "environment" {
