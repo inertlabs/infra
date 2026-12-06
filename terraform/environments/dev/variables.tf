@@ -119,8 +119,14 @@ variable "DD_API_KEY" {
   sensitive   = true
 }
 
-variable "SENTRY_DSN" {
-  description = "The Sentry DSN for error tracking"
+variable "PLATFORM_SENTRY_DSN" {
+  description = "The platform's Sentry DSN for error tracking"
+  default     = null
+  sensitive   = true
+}
+
+variable "CONNECTOR_SENTRY_DSN" {
+  description = "The connector's Sentry DSN for error tracking"
   default     = null
   sensitive   = true
 }

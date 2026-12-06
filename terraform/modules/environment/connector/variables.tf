@@ -44,3 +44,10 @@ variable "max_concurrency" {
   type        = number
   default     = 20
 }
+
+variable "sentry_dsn" {
+  description = "The connector's Sentry DSN for error tracking"
+  type        = string
+  default     = null
+  sensitive   = true
+}

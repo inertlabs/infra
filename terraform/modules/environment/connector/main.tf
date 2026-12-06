@@ -68,12 +68,20 @@ resource "aws_lambda_function" "connector" {
   reserved_concurrent_executions = var.max_concurrency
 
   environment {
-    variables = {
-      HELIUM_API_URL       = "https://api.${var.route53_heliumedu_com_zone_name}"
-      HELIUM_APP_URL       = "https://app.${var.route53_heliumedu_com_zone_name}"
-      HELIUM_CONNECTOR_URL = "https://${local.mcp_host}"
-      HELIUM_ORIGIN_SECRET = random_password.connector_origin_secret.result
-    }
+    variables = merge(
+      {
+        HELIUM_API_URL       = "https://api.${var.route53_heliumedu_com_zone_name}"
+        HELIUM_APP_URL       = "https://app.${var.route53_heliumedu_com_zone_name}"
+        HELIUM_CONNECTOR_URL = "https://${local.mcp_host}"
+        HELIUM_ORIGIN_SECRET = random_password.connector_origin_secret.result
+        HELIUM_ENVIRONMENT   = var.environment
+      },
+      var.sentry_dsn != null ? { HELIUM_SENTRY_DSN = var.sentry_dsn } : {},
+    )
+  }
+
+  tags = {
+    Role = "connector"
   }
 
   depends_on = [aws_cloudwatch_log_group.connector, aws_iam_role_policy.connector_logs_policy]

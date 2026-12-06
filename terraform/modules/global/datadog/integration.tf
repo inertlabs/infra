@@ -25,9 +25,15 @@ resource "datadog_integration_aws_account" "helium" {
         "AWS/CloudFront",
         "AWS/ECS",
         "AWS/ElastiCache",
+        "AWS/Lambda",
         "AWS/RDS",
         "AWS/SES",
       ]
+    }
+
+    tag_filters {
+      namespace = "AWS/Lambda"
+      tags      = ["role:connector"]
     }
   }
 

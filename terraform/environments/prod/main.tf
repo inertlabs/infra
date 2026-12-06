@@ -132,6 +132,7 @@ module "connector" {
   cloudfront_logs_bucket_domain_name = module.cloudfront.cloudfront_logs_bucket_domain_name
   muppets_response_headers_policy_id = module.cloudfront.muppets_response_headers_policy_id
   request_timeout_seconds            = var.request_timeout_seconds
+  sentry_dsn                         = var.CONNECTOR_SENTRY_DSN
 }
 
 module "ses" {
@@ -158,7 +159,7 @@ module "secretsmanager" {
   db_host                       = module.rds.db_host
   db_user                       = module.rds.db_username
   db_password                   = module.rds.db_password
-  sentry_dsn                    = var.SENTRY_DSN
+  sentry_dsn                    = var.PLATFORM_SENTRY_DSN
   jsm_api_token                 = var.JSM_API_TOKEN
   apple_sign_in_private_key     = var.APPLE_SIGN_IN_PRIVATE_KEY
   oauth_token_encryption_key    = var.OAUTH_TOKEN_ENCRYPTION_KEY

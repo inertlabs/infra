@@ -143,6 +143,8 @@ locals {
   # Per-minute 5xx percentages, so min(last_Nm) means every minute of the window failed at that rate.
   alb_5xx_rate_per_minute        = "(default_zero(sum:aws.applicationelb.httpcode_elb_5xx{name:helium-prod-api}.rollup(sum, 60)) + default_zero(sum:aws.applicationelb.httpcode_target_5xx{name:helium-prod-api}.rollup(sum, 60))) / (default_zero(sum:aws.applicationelb.request_count{name:helium-prod-api}.rollup(sum, 60)) + %d) * 100"
   cloudfront_5xx_rate_per_minute = "default_zero(sum:aws.cloudfront.requests{%[1]s}%[2]s.rollup(sum, 60) * avg:aws.cloudfront.5xx_error_rate{%[1]s}%[2]s.rollup(avg, 60) / 100) / (default_zero(sum:aws.cloudfront.requests{%[1]s}%[2]s.rollup(sum, 60)) + %[3]d) * 100"
+  # Throttled requests never run, so Lambda counts them apart from invocations.
+  connector_throttle_rate_per_minute = "default_zero(sum:aws.lambda.throttles{functionname:helium-prod-connector}.rollup(sum, 60)) / (default_zero(sum:aws.lambda.invocations{functionname:helium-prod-connector}.rollup(sum, 60)) + default_zero(sum:aws.lambda.throttles{functionname:helium-prod-connector}.rollup(sum, 60)) + %d) * 100"
 }
 
 resource "datadog_monitor" "server_error_spike" {
@@ -664,7 +666,7 @@ resource "datadog_monitor" "connector_5xx_spike" {
   type     = "query alert"
   query    = "min(last_15m):${format(local.cloudfront_5xx_rate_per_minute, "environment:prod,role:connector", "", local.error_rate_smoothing_requests_per_minute)} > 5"
   message  = <<-EOT
-    At least {{ threshold }}% of connector (mcp.heliumedu.com) requests failed every minute for 15 minutes. Check the helium-prod-connector Lambda logs in CloudWatch, and the API 5xx monitors, since the connector answers 500 when it can't verify a token. AWS reports these about 15 minutes late.
+    At least {{ threshold }}% of connector (mcp.heliumedu.com) requests failed every minute for 15 minutes. Check the connector project in Sentry, the helium-prod-connector Lambda logs in CloudWatch, and the API 5xx monitors, since the connector answers 500 when it can't verify a token. AWS reports these about 15 minutes late.
 
     ${local.notify.degraded.message}
   EOT
@@ -691,7 +693,61 @@ resource "datadog_monitor" "connector_5xx_down" {
   type     = "query alert"
   query    = "min(last_3m):${format(local.cloudfront_5xx_rate_per_minute, "environment:prod,role:connector", "", local.hard_down_smoothing_requests_per_minute)} > 50"
   message  = <<-EOT
-    At least {{ threshold }}% of connector (mcp.heliumedu.com) requests failed every minute for 3 minutes, so the connector is effectively down. Check the helium-prod-connector Lambda logs in CloudWatch, and the API 5xx monitors. AWS reports these about 15 minutes late.
+    At least {{ threshold }}% of connector (mcp.heliumedu.com) requests failed every minute for 3 minutes, so the connector is effectively down. Check the connector project in Sentry, the helium-prod-connector Lambda logs in CloudWatch, and the API 5xx monitors. AWS reports these about 15 minutes late.
+
+    ${local.notify.down.message}
+  EOT
+  priority = local.notify.down.priority
+
+  include_tags         = false
+  on_missing_data      = "default"
+  evaluation_delay     = 900
+  require_full_window  = false
+  renotify_interval    = local.notify.down.renotify_interval
+  renotify_occurrences = local.notify.down.renotify_occurrences
+  renotify_statuses    = local.notify.down.renotify_statuses
+  escalation_message   = local.notify.down.escalation_message
+
+  monitor_thresholds {
+    critical = 50
+  }
+
+  tags = ["managed_by:terraform", "alert_type:diagnostic"]
+}
+
+resource "datadog_monitor" "connector_throttles_spike" {
+  name     = "${local.notify.degraded.label} Connector At Capacity"
+  type     = "query alert"
+  query    = "min(last_15m):${format(local.connector_throttle_rate_per_minute, local.error_rate_smoothing_requests_per_minute)} > 5"
+  message  = <<-EOT
+    At least {{ threshold }}% of connector (mcp.heliumedu.com) requests were refused every minute for 15 minutes, because the helium-prod-connector Lambda was at its concurrency limit (the connector module's max_concurrency). Clients get a 429, which neither the Connector 5xx monitors nor Sentry see. Check the Lambda's duration and the Response Times monitors (slow API calls hold requests open), then raise max_concurrency if traffic has grown. AWS reports these about 15 minutes late.
+
+    ${local.notify.degraded.message}
+  EOT
+  priority = local.notify.degraded.priority
+
+  include_tags         = false
+  on_missing_data      = "default"
+  evaluation_delay     = 900
+  require_full_window  = false
+  renotify_interval    = local.notify.degraded.renotify_interval
+  renotify_occurrences = local.notify.degraded.renotify_occurrences
+  renotify_statuses    = local.notify.degraded.renotify_statuses
+  escalation_message   = local.notify.degraded.escalation_message
+
+  monitor_thresholds {
+    critical = 5
+  }
+
+  tags = ["managed_by:terraform", "alert_type:diagnostic"]
+}
+
+resource "datadog_monitor" "connector_throttles_down" {
+  name     = "${local.notify.down.label} Connector At Capacity"
+  type     = "query alert"
+  query    = "min(last_3m):${format(local.connector_throttle_rate_per_minute, local.hard_down_smoothing_requests_per_minute)} > 50"
+  message  = <<-EOT
+    At least {{ threshold }}% of connector (mcp.heliumedu.com) requests were refused every minute for 3 minutes, because the helium-prod-connector Lambda was at its concurrency limit (the connector module's max_concurrency), so the connector is effectively down. Check the Lambda's duration and the Response Times monitors (slow API calls hold requests open), then raise max_concurrency if traffic has grown. AWS reports these about 15 minutes late.
 
     ${local.notify.down.message}
   EOT

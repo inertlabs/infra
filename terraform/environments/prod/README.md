@@ -30,7 +30,7 @@ The following Terraform Workspace variables must be defined:
 
 These may also be defined:
 
-  - `SENTRY_DSN` (the Platform Sentry DSN)
+  - `PLATFORM_SENTRY_DSN`, `CONNECTOR_SENTRY_DSN` (the platform's and the connector's Sentry DSNs)
   - `JSM_API_TOKEN` (the Jira Service Management token, for the support contact form)
   - `APPLE_SIGN_IN_PRIVATE_KEY`, `OAUTH_TOKEN_ENCRYPTION_KEY` (the Sign in with Apple `.p8` key and a Fernet key, to
     revoke Apple sign-ins when accounts are deleted)
