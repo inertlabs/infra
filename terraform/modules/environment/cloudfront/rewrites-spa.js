@@ -28,6 +28,12 @@ function handler(event) {
         };
     }
 
+    // Share links get share.html, the app with a link preview for a shared class or group
+    if (path.startsWith('/share/')) {
+        request.uri = '/share.html';
+        return request;
+    }
+
     // For all other requests (SPA routes), serve index.html
     request.uri = '/index.html';
 
