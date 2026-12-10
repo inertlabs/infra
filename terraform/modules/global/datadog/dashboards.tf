@@ -1508,7 +1508,7 @@ resource "datadog_dashboard" "helium_user_behavior" {
       }
       widget {
         timeseries_definition {
-          title         = "Classes per Group"
+          title         = "Classes per Term"
           title_size    = "16"
           title_align   = "left"
           show_legend   = true
