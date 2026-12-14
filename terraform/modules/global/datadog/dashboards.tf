@@ -202,7 +202,7 @@ resource "datadog_dashboard" "helium_heads_up" {
           autoscale = false
           precision = 0
           request {
-            q          = "default_zero(sum:platform.action.user.verified{$env, $user_agent, staff:false}.as_count())"
+            q          = "default_zero(sum:platform.action.user.activated{$env, $user_agent, staff:false}.as_count())"
             aggregator = "sum"
           }
           timeseries_background { type = "bars" }
@@ -210,12 +210,29 @@ resource "datadog_dashboard" "helium_heads_up" {
       }
       widget {
         query_value_definition {
-          title     = "Accounts Deleted (non-Staff)"
+          title     = "Net Accounts (non-Staff)"
           autoscale = false
           precision = 0
           request {
-            q          = "default_zero(sum:platform.task{$env,staff:false,name:user.delete}.as_count())"
-            aggregator = "sum"
+            formula {
+              formula_expression = "activated - deleted"
+            }
+            query {
+              metric_query {
+                data_source = "metrics"
+                name        = "activated"
+                query       = "default_zero(sum:platform.action.user.activated{$env, $user_agent, staff:false}.as_count())"
+                aggregator  = "sum"
+              }
+            }
+            query {
+              metric_query {
+                data_source = "metrics"
+                name        = "deleted"
+                query       = "default_zero(sum:platform.action.user.deleted{$env, staff:false}.as_count())"
+                aggregator  = "sum"
+              }
+            }
           }
           timeseries_background { type = "bars" }
         }
