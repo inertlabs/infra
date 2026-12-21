@@ -13,7 +13,7 @@ Each environment keeps its state in the S3 bucket named in its `backend.tf`, cre
 [`bin/create-terraform-state-bucket.sh`](../../../bin/create-terraform-state-bucket.sh). If you're deploying your own
 copy, change `bucket` there to your own (and `BUCKET` when running the script) first.
 
-[The Terraform workflow](../../../.github/workflows/terraform.yml) plans an environment on every pull request and push
+[The Deploy workflow](../../../.github/workflows/deploy.yml) plans an environment on every pull request and push
 that changes it, and applies once the environment's GitHub Environment approves it (a release deploy applies without
 approval: a deploy commit or dispatch by the GitHub App named in the organization variable `RELEASE_BOT`; leave it
 unset to approve every apply). Each GitHub Environment (`global`, `prod`, `dev`, `dev-local`) needs a required reviewer,
@@ -37,7 +37,7 @@ These may also be defined:
 `dev` reads the Firebase and optional secrets with a `DEV_` prefix (`DEV_FIREBASE_PROJECT_ID`, ...), and runs only
 while the organization variable `DEV_ENV_ENABLED` is `true`.
 
-Once all of the above is configured, run the Terraform workflow for the environment from the Actions tab, or locally,
+Once all of the above is configured, run the Deploy workflow for the environment from the Actions tab, or locally,
 with the same values exported as `TF_VAR_<Terraform variable name>` (AWS credentials as `AWS_*`):
 
 ```

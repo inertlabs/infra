@@ -4,7 +4,7 @@ variable "aws_region" {
   default     = "us-east-1"
 }
 
-### Variables defined below this point are secrets: the Terraform workflow sets them from GitHub
+### Variables defined below this point are secrets: the Deploy workflow sets them from GitHub
 
 variable "AWS_ACCOUNT_ID" {
   description = "The AWS account ID where Helium infrastructure is deployed"

@@ -104,7 +104,7 @@ variable "prod_dev_zone_id" {
   default     = "Z100335833EY5PQF8JAQ9"
 }
 
-### Variables defined below this point are secrets: the Terraform workflow sets them from GitHub
+### Variables defined below this point are secrets: the Deploy workflow sets them from GitHub
 
 variable "DD_API_KEY" {
   description = "The DataDog API key"

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Print, as a JSON list, the Terraform environments a change touches, for the Terraform workflow's matrix.
+Print, as a JSON list, the Terraform environments a change touches, for the Deploy workflow's matrix.
 
 An environment is touched by a change to its own directory, to the modules and resources it uses, or to the
 workflows. dev is left out while it's disabled.
@@ -20,7 +20,7 @@ ENVIRONMENT_PATHS = {
     "dev-local": ["terraform/environments/dev-local/", "terraform/modules/environment/", "terraform/resources/"],
 }
 ENVIRONMENTS = list(ENVIRONMENT_PATHS)
-WORKFLOW_PATHS = [".github/workflows/terraform.yml", ".github/workflows/terraform-environment.yml",
+WORKFLOW_PATHS = [".github/workflows/deploy.yml", ".github/workflows/deploy-environment.yml",
                   "bin/terraform-environments.py", "bin/terraform-plan-summary.sh"]
 
 

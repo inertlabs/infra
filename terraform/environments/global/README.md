@@ -9,7 +9,7 @@ This environment sets up resources that have no environment counterpart - either
 
 This environment should be initialized alongside (at least) a `prod`-like environment. See [the README under `prod`](https://github.com/inertlabs/infra/tree/main/terraform/environments/prod#readme) for instructions on setting up Terraform environments.
 
-The Terraform workflow passes these from GitHub secrets:
+The Deploy workflow passes these from GitHub secrets:
 
   - `AWS_ACCOUNT_ID`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`
   - `PROJECT_DATADOG_API_KEY` (the DataDog API key, as `DD_API_KEY`)

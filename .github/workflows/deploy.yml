@@ -1,21 +1,21 @@
-name: "Terraform"
+name: "Deploy"
 
-run-name: Terraform ${{ github.event_name == 'workflow_dispatch' && inputs.environment || github.event.head_commit.message || github.event.pull_request.title }}
+run-name: Deploy `${{ inputs.environment || github.head_ref || github.ref_name }}`
 
 on:
   push:
     branches: [ main ]
     paths:
       - "terraform/**"
-      - ".github/workflows/terraform.yml"
-      - ".github/workflows/terraform-environment.yml"
+      - ".github/workflows/deploy.yml"
+      - ".github/workflows/deploy-environment.yml"
       - "bin/terraform-*"
   pull_request:
     branches: [ main ]
     paths:
       - "terraform/**"
-      - ".github/workflows/terraform.yml"
-      - ".github/workflows/terraform-environment.yml"
+      - ".github/workflows/deploy.yml"
+      - ".github/workflows/deploy-environment.yml"
       - "bin/terraform-*"
   workflow_dispatch:
     inputs:
@@ -95,7 +95,7 @@ jobs:
       matrix:
         environment: ${{ fromJSON(needs.environments.outputs.environments) }}
 
-    uses: ./.github/workflows/terraform-environment.yml
+    uses: ./.github/workflows/deploy-environment.yml
     with:
       environment: ${{ matrix.environment }}
       apply: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}

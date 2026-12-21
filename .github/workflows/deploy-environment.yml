@@ -1,4 +1,4 @@
-name: "Terraform Environment"
+name: "Deploy Environment"
 
 # Plans one environment and, outside pull requests, applies it. A change waits for approval on the environment's
 # GitHub Environment first, except a release deploy, which applies main's latest commit straight away. The repo is

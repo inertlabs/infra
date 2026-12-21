@@ -96,7 +96,7 @@ variable "request_timeout_seconds" {
   default     = 60
 }
 
-### Variables defined below this point are secrets: the Terraform workflow sets them from GitHub
+### Variables defined below this point are secrets: the Deploy workflow sets them from GitHub
 
 variable "DD_API_KEY" {
   description = "The DataDog API key"
