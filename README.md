@@ -32,12 +32,12 @@ The deployment infrastructure for Helium - Student Planner, including Terraform,
 
 - Docker
 - Python (>= 3.12)
-- Terraform (>= 1.9)
+- Terraform (>= 1.11)
 
 ## Getting Started
 
 This repository contains everything that is necessary for deployment and local development, including setting up a
-local machine to use [Docker](https://docs.docker.com/), and the [Terraform](https://app.terraform.io/app) necessary to
+local machine to use [Docker](https://docs.docker.com/), and the [Terraform](https://developer.hashicorp.com/terraform) necessary to
 provision environments.
 
 ## Development
@@ -45,7 +45,7 @@ provision environments.
 ### Initialize `dev-local` Environment in Terraform
 
 For more information on setting up a minimal (but fully functional) `dev-local` environment, see
-[the `dev-local` Terraform Workspace](https://github.com/inertlabs/infra/tree/main/terraform/environments/dev-local#readme).
+[the `dev-local` Terraform environment](https://github.com/inertlabs/infra/tree/main/terraform/environments/dev-local#readme).
 This is not necessary to develop locally with Docker, but certain features (like emails and text messages)
 will not be available without this.
 
@@ -81,7 +81,7 @@ instead, set `PLATFORM=amd64`.
 ### Initialize `prod`-like Environment in Terraform
 
 For more information on deploying a hosted, fully functional `prod`-like environment, see
-[the `prod` Terraform Workspace](https://github.com/inertlabs/infra/tree/main/terraform/environments/prod#readme).
+[the `prod` Terraform environment](https://github.com/inertlabs/infra/tree/main/terraform/environments/prod#readme).
 
 ## Self-Hosting
 
@@ -89,7 +89,7 @@ Helium can run on your own domain (for example, a school's), but each part takes
 
 - **Infrastructure**: fork this repo. The Terraform is written for Helium's own domains, so its modules and `prod`'s
   `main.tf` hard-code `heliumedu` in Route 53 zones, certificates, CloudFront, SES, S3 bucket names, and the
-  CloudWatch alarm email, and each environment's `backend.tf` uses Helium's Terraform Cloud organization. Replace
+  CloudWatch alarm email, and each environment's `backend.tf` uses Helium's Terraform state bucket. Replace
   those, then pass the `platform`'s Self-Hosting variables to the containers
   (`terraform/modules/environment/ecs`). Push the `platform` images to your own ECR (or point the task definitions
   at [Helium's public ones](https://gallery.ecr.aws/heliumedu/)).

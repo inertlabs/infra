@@ -1,0 +1,154 @@
+name: "Terraform Environment"
+
+# Plans one environment and, outside pull requests, applies it. A change waits for approval on the environment's
+# GitHub Environment first, except a release deploy, which applies main's latest commit straight away. The repo is
+# public, so logs show only each resource's address and action, never plan details.
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: "Terraform environment (terraform/environments/<environment>)"
+        required: true
+        type: string
+      apply:
+        description: "Apply after planning"
+        required: true
+        type: boolean
+      release:
+        description: "A release deploy commit, applied without approval"
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+
+env:
+  TERRAFORM_VERSION: "1.13.5"
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  ENVIRONMENT_DIR: terraform/environments/${{ inputs.environment }}
+  AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+  AWS_DEFAULT_REGION: us-east-1
+  TF_VAR_AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+  TF_VAR_DD_API_KEY: ${{ secrets.PROJECT_DATADOG_API_KEY }}
+  TF_VAR_DD_APP_KEY: ${{ secrets.DD_APP_KEY }}
+  TF_VAR_GITHUB_PAT: ${{ secrets.PERSONAL_ACCESS_TOKEN }}
+  TF_VAR_env_enabled: ${{ vars.DEV_ENV_ENABLED == 'true' }}
+  # dev's own secrets are DEV_-prefixed
+  TF_VAR_FIREBASE_PROJECT_ID: ${{ secrets[format('{0}FIREBASE_PROJECT_ID', inputs.environment == 'dev' && 'DEV_' || '')] }}
+  TF_VAR_FIREBASE_PRIVATE_KEY_ID: ${{ secrets[format('{0}FIREBASE_PRIVATE_KEY_ID', inputs.environment == 'dev' && 'DEV_' || '')] }}
+  TF_VAR_FIREBASE_PRIVATE_KEY: ${{ secrets[format('{0}FIREBASE_PRIVATE_KEY', inputs.environment == 'dev' && 'DEV_' || '')] }}
+  TF_VAR_FIREBASE_CLIENT_EMAIL: ${{ secrets[format('{0}FIREBASE_CLIENT_EMAIL', inputs.environment == 'dev' && 'DEV_' || '')] }}
+  TF_VAR_FIREBASE_CLIENT_ID: ${{ secrets[format('{0}FIREBASE_CLIENT_ID', inputs.environment == 'dev' && 'DEV_' || '')] }}
+  TF_VAR_FIREBASE_CLIENT_X509_CERT_URL: ${{ secrets[format('{0}FIREBASE_CLIENT_X509_CERT_URL', inputs.environment == 'dev' && 'DEV_' || '')] }}
+  TF_VAR_PLATFORM_SENTRY_DSN: ${{ secrets[format('{0}PLATFORM_SENTRY_DSN', inputs.environment == 'dev' && 'DEV_' || '')] }}
+  TF_VAR_CONNECTOR_SENTRY_DSN: ${{ secrets[format('{0}CONNECTOR_SENTRY_DSN', inputs.environment == 'dev' && 'DEV_' || '')] }}
+  TF_VAR_JSM_API_TOKEN: ${{ secrets[format('{0}JSM_API_TOKEN', inputs.environment == 'dev' && 'DEV_' || '')] }}
+  TF_VAR_APPLE_SIGN_IN_PRIVATE_KEY: ${{ secrets[format('{0}APPLE_SIGN_IN_PRIVATE_KEY', inputs.environment == 'dev' && 'DEV_' || '')] }}
+  TF_VAR_OAUTH_TOKEN_ENCRYPTION_KEY: ${{ secrets[format('{0}OAUTH_TOKEN_ENCRYPTION_KEY', inputs.environment == 'dev' && 'DEV_' || '')] }}
+  TF_VAR_GA4_MEASUREMENT_ID: ${{ secrets[format('{0}GA4_MEASUREMENT_ID', inputs.environment == 'dev' && 'DEV_' || '')] }}
+  TF_VAR_GA4_API_SECRET: ${{ secrets[format('{0}GA4_API_SECRET', inputs.environment == 'dev' && 'DEV_' || '')] }}
+
+jobs:
+  plan:
+    name: Plan
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    outputs:
+      has-changes: ${{ steps.plan.outputs.has-changes }}
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: Plan
+        id: plan
+        run: ../../../bin/terraform-plan-summary.sh -lock=false
+        working-directory: ${{ env.ENVIRONMENT_DIR }}
+
+  approve:
+    name: Approve
+    needs: plan
+    if: inputs.apply && !inputs.release && needs.plan.outputs.has-changes == 'true'
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: ${{ inputs.environment }}
+
+    steps:
+      - name: Approved
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: echo "Approved to apply $ENVIRONMENT"
+
+  current:
+    name: Check for newer changes
+    needs: approve
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    outputs:
+      superseded: ${{ steps.check.outputs.superseded }}
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Check no newer commit changes this environment
+        id: check
+        env:
+          SHA: ${{ github.sha }}
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          newer="$(./bin/terraform-environments.py --base "$SHA" --head origin/main --dev-enabled)"
+          if jq -e --arg env "$ENVIRONMENT" 'index($env)' <<< "$newer" > /dev/null; then
+            echo "::notice::Skipped: a newer commit on main changes $ENVIRONMENT, and its run applies this change too"
+            echo "superseded=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  apply:
+    name: Apply
+    needs: [ plan, approve, current ]
+    if: >-
+      !cancelled() && inputs.apply
+      && needs.plan.result == 'success' && needs.plan.outputs.has-changes == 'true'
+      && ((needs.current.result == 'success' && needs.current.outputs.superseded != 'true')
+          || (inputs.release && needs.approve.result == 'skipped'))
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    concurrency:
+      group: terraform-apply-${{ inputs.environment }}
+      cancel-in-progress: false
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.release && 'main' || github.sha }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: Plan
+        id: plan
+        run: ../../../bin/terraform-plan-summary.sh
+        working-directory: ${{ env.ENVIRONMENT_DIR }}
+
+      - name: Apply
+        if: steps.plan.outputs.has-changes == 'true'
+        run: terraform apply -lock-timeout=10m -compact-warnings tfplan > /dev/null
+        working-directory: ${{ env.ENVIRONMENT_DIR }}

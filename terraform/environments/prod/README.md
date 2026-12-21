@@ -7,26 +7,24 @@ The following services are setup in a `prod`-like environment:
 - [Firebase](https://firebase.google.com/) - (optional, Google, Apple, and Microsoft sign-in and push notifications)
 - [Sentry](https://sentry.io/) - (optional, real-time error logging and tracking)
 
-### Initializing a Terraform Workspace
+### Initializing Terraform
 
-Each environment's `backend.tf` names Helium's [Terraform Cloud](https://app.terraform.io/app) organization. If
-you're deploying your own copy, change `organization` there to your own first.
+Each environment keeps its state in the S3 bucket named in its `backend.tf`, created once with
+[`bin/create-terraform-state-bucket.sh`](../../../bin/create-terraform-state-bucket.sh). If you're deploying your own
+copy, change `bucket` there to your own (and `BUCKET` when running the script) first.
 
-To initialize a Terraform Workspace for the first time, execute:
+[The Terraform workflow](../../../.github/workflows/terraform.yml) plans an environment on every pull request and push
+that changes it, and applies once the environment's GitHub Environment approves it (a release deploy applies without
+approval: a deploy commit or dispatch by the GitHub App named in the organization variable `RELEASE_BOT`; leave it
+unset to approve every apply). Each GitHub Environment (`global`, `prod`, `dev`, `dev-local`) needs a required reviewer,
+or the workflow applies unapproved. Its logs show only each resource's address and action, since the repo is public.
 
-```
-terraform init
-```
+The workflow passes these from the repo's (or organization's) GitHub secrets:
 
-Once the Workspace is initialized in Terraform, its settings can be configured in [the Terraform UI](https://app.terraform.io/app). Change the Terraform Working Directory to the relative path in this repo (e.g. for `prod`, it needs to be `/terraform/environments/prod`).
-
-The following Terraform Workspace variables must be defined:
-
-  - `AWS_ACCESS_KEY_ID`
-  - `AWS_SECRET_ACCESS_KEY`
-  - `DD_API_KEY` (the DataDog API key, leave blank to disable)
+  - `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`
+  - `PROJECT_DATADOG_API_KEY` (the DataDog API key, as `DD_API_KEY`)
   - `FIREBASE_PROJECT_ID`, `FIREBASE_PRIVATE_KEY_ID`, `FIREBASE_PRIVATE_KEY`, `FIREBASE_CLIENT_EMAIL`,
-    `FIREBASE_CLIENT_ID`, `FIREBASE_CLIENT_X509_CERT_URL` (the Firebase service account, leave blank to disable)
+    `FIREBASE_CLIENT_ID`, `FIREBASE_CLIENT_X509_CERT_URL` (the Firebase service account, leave unset to disable)
 
 These may also be defined:
 
@@ -36,8 +34,13 @@ These may also be defined:
     revoke Apple sign-ins when accounts are deleted)
   - `GA4_MEASUREMENT_ID`, `GA4_API_SECRET` (the backend Google Analytics measurement ID and API secret)
 
-Once all of the above is configured, you can trigger Terraform to provision the new environment by executing:
+`dev` reads the Firebase and optional secrets with a `DEV_` prefix (`DEV_FIREBASE_PROJECT_ID`, ...), and runs only
+while the organization variable `DEV_ENV_ENABLED` is `true`.
+
+Once all of the above is configured, run the Terraform workflow for the environment from the Actions tab, or locally,
+with the same values exported as `TF_VAR_<Terraform variable name>` (AWS credentials as `AWS_*`):
 
 ```
+terraform init
 terraform apply
 ```

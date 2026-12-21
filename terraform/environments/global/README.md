@@ -1,20 +1,18 @@
-## The `global` Workspace
+## The `global` Environment
 
-This workspace sets up resources that have no environment counterpart - either shared across all environments (monitoring, notifications) or singular in nature (the marketing site).
+This environment sets up resources that have no environment counterpart - either shared across all environments (monitoring) or singular in nature (the marketing site).
 
 - [DataDog](https://www.datadoghq.com/) - infrastructure monitoring (optional)
-- HCP Terraform run-failure notifications across `prod`, `dev`, and `dev-local`
 - Marketing site (`landing.heliumedu.com`) - S3, CloudFront, ACM, Route 53. Source: [inertlabs/www](https://github.com/inertlabs/www)
 
-### Initializing a Terraform Workspace
+### Initializing Terraform
 
-This workspace should be initialized alongside (at least) a `prod`-like workspace. See [the README under `prod`](https://github.com/inertlabs/infra/tree/main/terraform/environments/prod#readme) for instructions on setting up Terraform environments.
+This environment should be initialized alongside (at least) a `prod`-like environment. See [the README under `prod`](https://github.com/inertlabs/infra/tree/main/terraform/environments/prod#readme) for instructions on setting up Terraform environments.
 
-The following Terraform Workspace variables must be defined:
+The Terraform workflow passes these from GitHub secrets:
 
-  - `AWS_ACCOUNT_ID`
-  - `AWS_ACCESS_KEY_ID`
-  - `AWS_SECRET_ACCESS_KEY`
-  - `DD_API_KEY` (the DataDog API key, leave blank to disable)
-  - `DD_APP_KEY` (the DataDog Application key with permissions for Dashboards and Monitors, leave blank if disabled)
-  - `TERRAFORM_API_TOKEN` (team-level, needs permissions to approve runs)
+  - `AWS_ACCOUNT_ID`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`
+  - `PROJECT_DATADOG_API_KEY` (the DataDog API key, as `DD_API_KEY`)
+  - `DD_APP_KEY` (the DataDog Application key with permissions for Dashboards and Monitors)
+  - `PERSONAL_ACCESS_TOKEN` (a fine-grained GitHub token with Actions write access to inertlabs repositories, as
+    `GITHUB_PAT`, for the synthetic tests that trigger GitHub workflows)

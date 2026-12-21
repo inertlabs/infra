@@ -1,0 +1,103 @@
+name: "Terraform"
+
+run-name: Terraform ${{ github.event_name == 'workflow_dispatch' && inputs.environment || github.event.head_commit.message || github.event.pull_request.title }}
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "terraform/**"
+      - ".github/workflows/terraform.yml"
+      - ".github/workflows/terraform-environment.yml"
+      - "bin/terraform-*"
+  pull_request:
+    branches: [ main ]
+    paths:
+      - "terraform/**"
+      - ".github/workflows/terraform.yml"
+      - ".github/workflows/terraform-environment.yml"
+      - "bin/terraform-*"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Environment to plan and apply"
+        required: true
+        type: choice
+        options: [ global, prod, dev, dev-local ]
+
+permissions:
+  contents: read
+  issues: none
+  pull-requests: none
+
+jobs:
+  environments:
+    name: Find environments
+    # A fork's pull request gets no secrets, so it can't plan
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    outputs:
+      environments: ${{ steps.find.outputs.environments }}
+      release: ${{ steps.find.outputs.release }}
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Find touched environments
+        id: find
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          DISPATCH_ENVIRONMENT: ${{ inputs.environment }}
+          DEV_ENV_ENABLED: ${{ vars.DEV_ENV_ENABLED }}
+          ACTOR: ${{ github.actor }}
+          RELEASE_BOT: ${{ vars.RELEASE_BOT }}
+        run: |
+          deploy_message=""
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            deploy_message="$(git log -1 --format=%s "$HEAD")"
+          fi
+          args=()
+          if [ "$DEV_ENV_ENABLED" = "true" ]; then
+            args+=(--dev-enabled)
+          fi
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            args+=(--environment "$DISPATCH_ENVIRONMENT")
+          else
+            args+=(--base "$BASE" --head "$HEAD")
+          fi
+          environments="$(./bin/terraform-environments.py "${args[@]}")"
+          echo "environments=$environments" >> "$GITHUB_OUTPUT"
+
+          # A release deploy (the bot's deploy commit, or its dispatch re-running one) applies without approval
+          release=false
+          if [ -n "$RELEASE_BOT" ] && [ "$ACTOR" = "${RELEASE_BOT}[bot]" ]; then
+            if [ "$EVENT_NAME" = "workflow_dispatch" ] || [[ "$deploy_message" =~ ^\[[a-z-]+\]\ Deploy\ [^\ ]+\ to\ [^\ ]+$ ]]; then
+              release=true
+            fi
+          fi
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "Environments: $environments, release: $release"
+
+  terraform:
+    name: ${{ matrix.environment }}
+    needs: environments
+    if: needs.environments.outputs.environments != '[]'
+
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: ${{ fromJSON(needs.environments.outputs.environments) }}
+
+    uses: ./.github/workflows/terraform-environment.yml
+    with:
+      environment: ${{ matrix.environment }}
+      apply: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+      release: ${{ needs.environments.outputs.release == 'true' }}
+    secrets: inherit

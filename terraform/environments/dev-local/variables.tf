@@ -15,29 +15,20 @@ variable "aws_region" {
 
 variable "heliumedu_com_zone_id" {
   description = "For non-prod zones, this is used to link the env's subdomain in the parent domain"
+  default     = "Z100615238TR7W7P1S38U"
 }
 
 variable "heliumedu_dev_zone_id" {
   description = "For non-prod zones, this is used to link the env's subdomain in the parent domain"
+  default     = "Z100335833EY5PQF8JAQ9"
 }
 
 variable "heliumstudy_com_zone_id" {
   description = "For non-prod zones, this is used to link the env's subdomain in the parent domain"
+  default     = "Z03425401GSV48WNSGM14"
 }
 
 variable "heliumstudy_dev_zone_id" {
   description = "For non-prod zones, this is used to link the env's subdomain in the parent domain"
+  default     = "Z008477635O52YKPGIOZQ"
 }
-
-### Variables defined below this point must have their defaults defined in the Terraform Workspace
-
-variable "AWS_ACCESS_KEY_ID" {
-  description = "The AWS access key ID"
-  sensitive   = true
-}
-
-variable "AWS_SECRET_ACCESS_KEY" {
-  description = "The AWS secret access key"
-  sensitive   = true
-}
-

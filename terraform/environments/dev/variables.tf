@@ -96,23 +96,15 @@ variable "platform_worker_repository_uri" {
 
 variable "prod_com_zone_id" {
   description = "For non-prod zones, this is used to link the env's subdomain in the parent domain"
+  default     = "Z100615238TR7W7P1S38U"
 }
 
 variable "prod_dev_zone_id" {
   description = "For non-prod zones, this is used to link the env's subdomain in the parent domain"
+  default     = "Z100335833EY5PQF8JAQ9"
 }
 
-### Variables defined below this point must have their defaults defined in the Terraform Workspace
-
-variable "AWS_ACCESS_KEY_ID" {
-  description = "The AWS access key ID"
-  sensitive   = true
-}
-
-variable "AWS_SECRET_ACCESS_KEY" {
-  description = "The AWS secret access key"
-  sensitive   = true
-}
+### Variables defined below this point are secrets: the Terraform workflow sets them from GitHub
 
 variable "DD_API_KEY" {
   description = "The DataDog API key"
@@ -151,31 +143,37 @@ variable "OAUTH_TOKEN_ENCRYPTION_KEY" {
 
 variable "FIREBASE_PROJECT_ID" {
   description = "The Firebase project ID"
+  default     = null
   sensitive   = true
 }
 
 variable "FIREBASE_PRIVATE_KEY_ID" {
   description = "The Firebase private key ID"
+  default     = null
   sensitive   = true
 }
 
 variable "FIREBASE_PRIVATE_KEY" {
   description = "The Firebase private key"
+  default     = null
   sensitive   = true
 }
 
 variable "FIREBASE_CLIENT_EMAIL" {
   description = "The Firebase client email"
+  default     = null
   sensitive   = true
 }
 
 variable "FIREBASE_CLIENT_ID" {
   description = "The Firebase client ID"
+  default     = null
   sensitive   = true
 }
 
 variable "FIREBASE_CLIENT_X509_CERT_URL" {
   description = "The Firebase client cert URL"
+  default     = null
   sensitive   = true
 }
 

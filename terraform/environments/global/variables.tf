@@ -4,28 +4,10 @@ variable "aws_region" {
   default     = "us-east-1"
 }
 
-variable "dev_env_enabled" {
-  description = "Mirror of the dev workspace's env_enabled. When true, a run failure notification is created for the dev workspace."
-  type        = bool
-  default     = false
-}
-
-### Variables defined below this point must have their defaults defined in the Terraform Workspace
-
-variable "AWS_ACCESS_KEY_ID" {
-  description = "AWS access key for the IAM user used by the global workspace"
-  type        = string
-  sensitive   = true
-}
+### Variables defined below this point are secrets: the Terraform workflow sets them from GitHub
 
 variable "AWS_ACCOUNT_ID" {
   description = "The AWS account ID where Helium infrastructure is deployed"
-  type        = string
-  sensitive   = true
-}
-
-variable "AWS_SECRET_ACCESS_KEY" {
-  description = "AWS secret key for the IAM user used by the global workspace"
   type        = string
   sensitive   = true
 }
@@ -44,12 +26,6 @@ variable "DD_APP_KEY" {
 
 variable "GITHUB_PAT" {
   description = "Fine-grained GitHub personal access token with Actions write access to inertlabs repositories"
-  type        = string
-  sensitive   = true
-}
-
-variable "TERRAFORM_API_TOKEN" {
-  description = "HCP Terraform team token used to manage workspace notification configurations"
   type        = string
   sensitive   = true
 }

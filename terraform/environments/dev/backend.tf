@@ -5,12 +5,13 @@ terraform {
       version = "~> 6.18"
     }
   }
-  cloud {
-    organization = "HeliumEdu"
-    workspaces {
-      name = "dev"
-    }
+  backend "s3" {
+    bucket       = "heliumedu-terraform-state"
+    key          = "dev.tfstate"
+    region       = "us-east-1"
+    encrypt      = true
+    use_lockfile = true
   }
 
-  required_version = ">= 1.5.0"
+  required_version = ">= 1.11.0"
 }
