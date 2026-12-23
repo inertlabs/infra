@@ -16,8 +16,9 @@ copy, change `bucket` there to your own (and `BUCKET` when running the script) f
 [The Deploy workflow](../../../.github/workflows/deploy.yml) plans an environment on every pull request and push
 that changes it, and applies once the environment's GitHub Environment approves it (a release deploy applies without
 approval: a deploy commit or dispatch by the GitHub App named in the organization variable `RELEASE_BOT`; leave it
-unset to approve every apply). Each GitHub Environment (`global`, `prod`, `dev`, `dev-local`) needs a required reviewer,
-or the workflow applies unapproved. Its logs show only each resource's address and action, since the repo is public.
+unset to approve every apply). The `global` and `prod` GitHub Environments need a required reviewer, or the workflow
+applies them unapproved; `dev` and `dev-local` have none, so they apply on their own. Its logs show only each resource's
+address and action, since the repo is public.
 
 The workflow passes these from the repo's (or organization's) GitHub secrets:
 
