@@ -21,7 +21,7 @@ or the workflow applies unapproved. Its logs show only each resource's address a
 
 The workflow passes these from the repo's (or organization's) GitHub secrets:
 
-  - `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`
+  - `AWS_ACCOUNT_ID`
   - `PROJECT_DATADOG_API_KEY` (the DataDog API key, as `DD_API_KEY`)
   - `FIREBASE_PROJECT_ID`, `FIREBASE_PRIVATE_KEY_ID`, `FIREBASE_PRIVATE_KEY`, `FIREBASE_CLIENT_EMAIL`,
     `FIREBASE_CLIENT_ID`, `FIREBASE_CLIENT_X509_CERT_URL` (the Firebase service account, leave unset to disable)
@@ -36,6 +36,10 @@ These may also be defined:
 
 `dev` reads the Firebase and optional secrets with a `DEV_` prefix (`DEV_FIREBASE_PROJECT_ID`, ...), and runs only
 while the organization variable `DEV_ENV_ENABLED` is `true`.
+
+The workflow signs in to AWS with roles the `global` environment creates, so apply `global` locally first. If you're
+deploying your own copy, change the repo subjects in
+[`modules/global/github/main.tf`](../../modules/global/github/main.tf) to your own.
 
 Once all of the above is configured, run the Deploy workflow for the environment from the Actions tab, or locally,
 with the same values exported as `TF_VAR_<Terraform variable name>` (AWS credentials as `AWS_*`):
