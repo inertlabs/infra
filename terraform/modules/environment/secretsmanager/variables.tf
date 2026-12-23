@@ -28,14 +28,6 @@ variable "smtp_email_password" {
   type = string
 }
 
-variable "s3_user_access_key_id" {
-  type = string
-}
-
-variable "s3_user_secret_access_key" {
-  type = string
-}
-
 variable "redis_host" {
   type = string
 }

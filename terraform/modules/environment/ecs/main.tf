@@ -93,6 +93,11 @@ resource "aws_iam_role_policy" "cloudwatch_metrics_policy" {
   policy = data.aws_iam_policy_document.cloudwatch_metrics_policy_document.json
 }
 
+resource "aws_iam_role_policy_attachment" "s3_access" {
+  role       = aws_iam_role.ecs_role.name
+  policy_arn = var.s3_access_policy_arn
+}
+
 locals {
   arch_tag = var.default_arch == "ARM64" ? "arm64" : "amd64"
 }

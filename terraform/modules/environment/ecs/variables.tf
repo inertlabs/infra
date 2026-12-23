@@ -1,3 +1,8 @@
+variable "s3_access_policy_arn" {
+  description = "The policy that lets the platform read and write its buckets"
+  type        = string
+}
+
 variable "helium_version" {
   description = "The container versions to deploy"
 }

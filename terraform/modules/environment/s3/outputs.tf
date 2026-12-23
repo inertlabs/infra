@@ -1,11 +1,5 @@
-output "s3_access_key_id" {
-  sensitive = true
-  value     = aws_iam_access_key.s3_access_key.id
-}
-
-output "s3_access_key_secret" {
-  sensitive = true
-  value     = aws_iam_access_key.s3_access_key.secret
+output "s3_access_policy_arn" {
+  value = aws_iam_policy.s3_access.arn
 }
 
 output "heliumedu_s3_frontend_app_bucket_name" {
