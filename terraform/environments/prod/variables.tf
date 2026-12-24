@@ -5,7 +5,7 @@ variable "helium_version" {
 
 variable "minimum_supported_version" {
   description = "Oldest client version the API still supports; older clients are forced to update. 0.0.0 disables the gate."
-  default     = "3.11.4"
+  default     = "3.18.14"
 }
 
 variable "connector_version" {
