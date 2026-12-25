@@ -492,7 +492,7 @@ resource "datadog_monitor" "auth_hashing_weakened" {
 resource "datadog_monitor" "task_duration_degraded" {
   name     = "${local.notify.degraded.label} Background Task Duration Degraded - {{name.name}}"
   type     = "query alert"
-  query    = "avg(last_1w):median_9(avg:platform.task.timing.avg{env:prod, !name:external_calendar.reindex, !name:reminder.email.process, !name:reminder.push.process, !name:user.dangling.purge, !name:user.dormant.process, !name:metrics.nightly} by {name}.rollup(avg, 3600)) > 60000"
+  query    = "avg(last_1w):median_9(avg:platform.task.timing.avg{env:prod, !name:external_calendar.reindex, !name:reminder.email.process, !name:reminder.push.process, !name:user.dangling.purge, !name:user.dormant.process, !name:user.import.job, !name:metrics.nightly} by {name}.rollup(avg, 3600)) > 60000"
   message  = <<-EOT
     Task {{name.name}} has held above {{ warn_threshold }}ms (warning) / {{ threshold }}ms (critical) of execution time over the last week, outliers excluded.
 
