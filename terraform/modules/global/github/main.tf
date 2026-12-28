@@ -28,6 +28,10 @@ locals {
       subjects = ["${local.subject_prefix.frontend}:ref:refs/heads/*"]
       policy   = data.aws_iam_policy_document.frontend_branches.json
     }
+    frontend-integration = {
+      subjects = ["${local.subject_prefix.frontend}:ref:refs/heads/*", "${local.subject_prefix.frontend}:pull_request"]
+      policy   = data.aws_iam_policy_document.ecr_login.json
+    }
     platform = {
       subjects = ["${local.subject_prefix.platform}:ref:refs/heads/develop"]
       policy   = data.aws_iam_policy_document.platform.json
