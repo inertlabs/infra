@@ -15,6 +15,13 @@ resource "aws_cloudfront_response_headers_policy" "muppets" {
       override = true
     }
   }
+
+  security_headers_config {
+    frame_options {
+      frame_option = "DENY"
+      override     = true
+    }
+  }
 }
 
 resource "aws_s3_bucket" "heliumedu_frontend_non_www" {
