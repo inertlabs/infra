@@ -720,7 +720,7 @@ resource "datadog_monitor" "connector_throttles_spike" {
   type     = "query alert"
   query    = "min(last_15m):${format(local.connector_throttle_rate_per_minute, local.error_rate_smoothing_requests_per_minute)} > 5"
   message  = <<-EOT
-    At least {{ threshold }}% of connector (mcp.heliumedu.com) requests were refused every minute for 15 minutes, because the helium-prod-connector Lambda was at its concurrency limit (the connector module's max_concurrency). Clients get a 429, which neither the Connector 5xx monitors nor Sentry see. Check the Lambda's duration and the Response Times monitors (slow API calls hold requests open), then raise max_concurrency if traffic has grown. AWS reports these about 15 minutes late.
+    At least {{ threshold }}% of connector (mcp.heliumedu.com) requests were refused every minute for 15 minutes, because the helium-prod-connector Lambda was at its concurrency limit (the lambda module's max_concurrency). Clients get a 429, which neither the Connector 5xx monitors nor Sentry see. Check the Lambda's duration and the Response Times monitors (slow API calls hold requests open), then raise max_concurrency if traffic has grown. AWS reports these about 15 minutes late.
 
     ${local.notify.degraded.message}
   EOT
@@ -747,7 +747,7 @@ resource "datadog_monitor" "connector_throttles_down" {
   type     = "query alert"
   query    = "min(last_3m):${format(local.connector_throttle_rate_per_minute, local.hard_down_smoothing_requests_per_minute)} > 50"
   message  = <<-EOT
-    At least {{ threshold }}% of connector (mcp.heliumedu.com) requests were refused every minute for 3 minutes, because the helium-prod-connector Lambda was at its concurrency limit (the connector module's max_concurrency), so the connector is effectively down. Check the Lambda's duration and the Response Times monitors (slow API calls hold requests open), then raise max_concurrency if traffic has grown. AWS reports these about 15 minutes late.
+    At least {{ threshold }}% of connector (mcp.heliumedu.com) requests were refused every minute for 3 minutes, because the helium-prod-connector Lambda was at its concurrency limit (the lambda module's max_concurrency), so the connector is effectively down. Check the Lambda's duration and the Response Times monitors (slow API calls hold requests open), then raise max_concurrency if traffic has grown. AWS reports these about 15 minutes late.
 
     ${local.notify.down.message}
   EOT

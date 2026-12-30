@@ -1,16 +1,12 @@
-.PHONY: all install-reqs install build start validate fetch-support-articles
+.PHONY: all install build start validate
 
 SHELL := /usr/bin/env bash
-PYTHON_BIN := python
 PROJECTS ?= platform frontend www connector
 PLATFORM ?= arm64
 
 all: install start
 
-install-reqs:
-	$(PYTHON_BIN) -m pip install -r requirements.txt
-
-install: install-reqs
+install:
 	@PROJECTS="$(PROJECTS)" ./bin/update-projects.sh
 
 build: install
@@ -32,6 +28,3 @@ stop:
 	make -C projects/frontend stop-docker
 
 restart: stop start
-
-fetch-support-articles: install-reqs
-	$(PYTHON_BIN) scripts/fetch_support_articles.py

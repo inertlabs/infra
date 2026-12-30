@@ -91,14 +91,6 @@ module "elasticache" {
   instance_size   = var.cache_instance_size
 }
 
-module "email" {
-  source = "../../modules/environment/email"
-
-  environment                     = var.environment
-  route53_heliumedu_com_zone_id   = module.route53.heliumedu_com_zone_id
-  route53_heliumedu_com_zone_name = module.route53.heliumedu_com_zone_name
-}
-
 module "s3" {
   source = "../../modules/environment/s3"
 
@@ -106,36 +98,37 @@ module "s3" {
   environment    = var.environment
 }
 
+module "lambda" {
+  source = "../../modules/environment/lambda"
+
+  environment                     = var.environment
+  connector_version               = var.connector_version
+  route53_heliumedu_com_zone_name = module.route53.heliumedu_com_zone_name
+  request_timeout_seconds         = var.request_timeout_seconds
+  sentry_dsn                      = var.CONNECTOR_SENTRY_DSN
+}
+
 module "cloudfront" {
   source = "../../modules/environment/cloudfront"
 
-  environment                       = var.environment
-  environment_prefix                = var.environment_prefix
-  s3_frontend_app_bucket            = module.s3.heliumedu_s3_frontend_app_bucket_name
-  s3_frontend_app_website_endpoint  = module.s3.heliumedu_s3_frontend_app_website_endpoint
-  heliumedu_com_cert_arn            = module.certificatemanager.heliumedu_com_cert_arn
-  heliumstudy_com_cert_arn          = module.certificatemanager.heliumstudy_com_cert_arn
-  route53_heliumedu_com_zone_id     = module.route53.heliumedu_com_zone_id
-  route53_heliumedu_com_zone_name   = module.route53.heliumedu_com_zone_name
-  route53_heliumstudy_com_zone_id   = module.route53.heliumstudy_com_zone_id
-  route53_heliumstudy_com_zone_name = module.route53.heliumstudy_com_zone_name
-  api_lb_arn                        = module.alb.api_lb_arn
-  api_lb_dns_name                   = module.alb.api_lb_dns_name
-  request_timeout_seconds           = var.request_timeout_seconds
-}
-
-module "connector" {
-  source = "../../modules/environment/connector"
-
-  environment                        = var.environment
-  connector_version                  = var.connector_version
-  mcp_heliumedu_com_cert_arn         = module.certificatemanager.mcp_heliumedu_com_cert_arn
-  route53_heliumedu_com_zone_id      = module.route53.heliumedu_com_zone_id
-  route53_heliumedu_com_zone_name    = module.route53.heliumedu_com_zone_name
-  cloudfront_logs_bucket_domain_name = module.cloudfront.cloudfront_logs_bucket_domain_name
-  muppets_response_headers_policy_id = module.cloudfront.muppets_response_headers_policy_id
-  request_timeout_seconds            = var.request_timeout_seconds
-  sentry_dsn                         = var.CONNECTOR_SENTRY_DSN
+  environment                         = var.environment
+  environment_prefix                  = var.environment_prefix
+  s3_frontend_app_bucket              = module.s3.heliumedu_s3_frontend_app_bucket_name
+  s3_frontend_app_website_endpoint    = module.s3.heliumedu_s3_frontend_app_website_endpoint
+  heliumedu_com_cert_arn              = module.certificatemanager.heliumedu_com_cert_arn
+  heliumstudy_com_cert_arn            = module.certificatemanager.heliumstudy_com_cert_arn
+  route53_heliumedu_com_zone_id       = module.route53.heliumedu_com_zone_id
+  route53_heliumedu_com_zone_name     = module.route53.heliumedu_com_zone_name
+  route53_heliumstudy_com_zone_id     = module.route53.heliumstudy_com_zone_id
+  route53_heliumstudy_com_zone_name   = module.route53.heliumstudy_com_zone_name
+  api_lb_arn                          = module.alb.api_lb_arn
+  api_lb_dns_name                     = module.alb.api_lb_dns_name
+  request_timeout_seconds             = var.request_timeout_seconds
+  mcp_heliumedu_com_cert_arn          = module.certificatemanager.mcp_heliumedu_com_cert_arn
+  connector_enabled                   = module.lambda.connector_enabled
+  connector_function_url              = module.lambda.connector_function_url
+  connector_origin_secret             = module.lambda.connector_origin_secret
+  restore_www_authenticate_lambda_arn = module.lambda.restore_www_authenticate_lambda_arn
 }
 
 module "ses" {

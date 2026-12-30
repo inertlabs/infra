@@ -597,3 +597,86 @@ resource "aws_route53_record" "api_heliumedu_com" {
   ttl     = 60
   records = [aws_cloudfront_distribution.api_heliumedu_com.domain_name]
 }
+
+data "aws_cloudfront_origin_request_policy" "all_viewer_except_host_header" {
+  name = "Managed-AllViewerExceptHostHeader"
+}
+
+resource "aws_cloudfront_distribution" "mcp_heliumedu_com" {
+  count = var.connector_enabled ? 1 : 0
+
+  enabled         = true
+  aliases         = ["mcp.${var.route53_heliumedu_com_zone_name}"]
+  comment         = "mcp.${var.route53_heliumedu_com_zone_name}"
+  price_class     = "PriceClass_100"
+  http_version    = "http2and3"
+  is_ipv6_enabled = true
+
+  tags = {
+    Role = "connector"
+  }
+
+  logging_config {
+    bucket          = aws_s3_bucket.cloudfront_logs.bucket_domain_name
+    prefix          = "mcp/"
+    include_cookies = false
+  }
+
+  origin {
+    origin_id   = "helium-${var.environment}-connector-origin"
+    domain_name = trimsuffix(trimprefix(var.connector_function_url, "https://"), "/")
+
+    custom_origin_config {
+      http_port                = 80
+      https_port               = 443
+      origin_protocol_policy   = "https-only"
+      origin_ssl_protocols     = ["TLSv1.2"]
+      origin_read_timeout      = var.request_timeout_seconds
+      origin_keepalive_timeout = 30
+    }
+
+    custom_header {
+      name  = "X-Origin-Secret"
+      value = var.connector_origin_secret
+    }
+  }
+
+  default_cache_behavior {
+    target_origin_id           = "helium-${var.environment}-connector-origin"
+    cache_policy_id            = data.aws_cloudfront_cache_policy.caching_disabled.id
+    origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_viewer_except_host_header.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.muppets.id
+    allowed_methods            = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
+    cached_methods             = ["GET", "HEAD"]
+    viewer_protocol_policy     = "redirect-to-https"
+
+    lambda_function_association {
+      event_type   = "origin-response"
+      lambda_arn   = var.restore_www_authenticate_lambda_arn
+      include_body = false
+    }
+  }
+
+  viewer_certificate {
+    cloudfront_default_certificate = false
+    acm_certificate_arn            = var.mcp_heliumedu_com_cert_arn
+    ssl_support_method             = "sni-only"
+    minimum_protocol_version       = "TLSv1.2_2021"
+  }
+
+  restrictions {
+    geo_restriction {
+      restriction_type = "none"
+    }
+  }
+}
+
+resource "aws_route53_record" "mcp_heliumedu_com" {
+  count = var.connector_enabled ? 1 : 0
+
+  zone_id = var.route53_heliumedu_com_zone_id
+  name    = "mcp.${var.route53_heliumedu_com_zone_name}"
+  type    = "CNAME"
+  ttl     = 60
+  records = [aws_cloudfront_distribution.mcp_heliumedu_com[0].domain_name]
+}

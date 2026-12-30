@@ -1,7 +1,6 @@
 locals {
   connector_enabled = var.connector_version != null
   function_name     = "helium-${var.environment}-connector"
-  mcp_host          = "mcp.${var.route53_heliumedu_com_zone_name}"
 }
 
 data "aws_caller_identity" "current" {}
@@ -63,8 +62,8 @@ resource "aws_lambda_function" "connector" {
   s3_bucket     = "heliumedu"
   s3_key        = "helium/connector/connector-${var.connector_version}.zip"
   # CPU scales with memory; at 512 MB, loading the MCP SDK made cold starts ~2 s
-  memory_size = 1024
-  timeout     = var.request_timeout_seconds
+  memory_size                    = 1024
+  timeout                        = var.request_timeout_seconds
   reserved_concurrent_executions = var.max_concurrency
 
   environment {
@@ -72,7 +71,7 @@ resource "aws_lambda_function" "connector" {
       {
         HELIUM_API_URL       = "https://api.${var.route53_heliumedu_com_zone_name}"
         HELIUM_APP_URL       = "https://app.${var.route53_heliumedu_com_zone_name}"
-        HELIUM_CONNECTOR_URL = "https://${local.mcp_host}"
+        HELIUM_CONNECTOR_URL = "https://mcp.${var.route53_heliumedu_com_zone_name}"
         HELIUM_ORIGIN_SECRET = random_password.connector_origin_secret.result
         HELIUM_ENVIRONMENT   = var.environment
       },
@@ -112,14 +111,6 @@ resource "aws_lambda_permission" "connector_invoke" {
   function_name            = aws_lambda_function.connector[0].function_name
   principal                = "*"
   invoked_via_function_url = true
-}
-
-data "aws_cloudfront_cache_policy" "caching_disabled" {
-  name = "Managed-CachingDisabled"
-}
-
-data "aws_cloudfront_origin_request_policy" "all_viewer_except_host_header" {
-  name = "Managed-AllViewerExceptHostHeader"
 }
 
 data "aws_iam_policy_document" "connector_edge_assume_role_policy" {
@@ -174,83 +165,4 @@ resource "aws_lambda_function" "restore_www_authenticate" {
   filename         = data.archive_file.restore_www_authenticate.output_path
   source_code_hash = data.archive_file.restore_www_authenticate.output_base64sha256
   publish          = true
-}
-
-resource "aws_cloudfront_distribution" "mcp_heliumedu_com" {
-  count = local.connector_enabled ? 1 : 0
-
-  enabled         = true
-  aliases         = [local.mcp_host]
-  comment         = local.mcp_host
-  price_class     = "PriceClass_100"
-  http_version    = "http2and3"
-  is_ipv6_enabled = true
-
-  tags = {
-    Role = "connector"
-  }
-
-  logging_config {
-    bucket          = var.cloudfront_logs_bucket_domain_name
-    prefix          = "mcp/"
-    include_cookies = false
-  }
-
-  origin {
-    origin_id   = "${local.function_name}-origin"
-    domain_name = trimsuffix(trimprefix(aws_lambda_function_url.connector[0].function_url, "https://"), "/")
-
-    custom_origin_config {
-      http_port                = 80
-      https_port               = 443
-      origin_protocol_policy   = "https-only"
-      origin_ssl_protocols     = ["TLSv1.2"]
-      origin_read_timeout      = var.request_timeout_seconds
-      origin_keepalive_timeout = 30
-    }
-
-    custom_header {
-      name  = "X-Origin-Secret"
-      value = random_password.connector_origin_secret.result
-    }
-  }
-
-  default_cache_behavior {
-    target_origin_id           = "${local.function_name}-origin"
-    cache_policy_id            = data.aws_cloudfront_cache_policy.caching_disabled.id
-    origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_viewer_except_host_header.id
-    response_headers_policy_id = var.muppets_response_headers_policy_id
-    allowed_methods            = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
-    cached_methods             = ["GET", "HEAD"]
-    viewer_protocol_policy     = "redirect-to-https"
-
-    lambda_function_association {
-      event_type   = "origin-response"
-      lambda_arn   = aws_lambda_function.restore_www_authenticate[0].qualified_arn
-      include_body = false
-    }
-  }
-
-  viewer_certificate {
-    cloudfront_default_certificate = false
-    acm_certificate_arn            = var.mcp_heliumedu_com_cert_arn
-    ssl_support_method             = "sni-only"
-    minimum_protocol_version       = "TLSv1.2_2021"
-  }
-
-  restrictions {
-    geo_restriction {
-      restriction_type = "none"
-    }
-  }
-}
-
-resource "aws_route53_record" "mcp_heliumedu_com" {
-  count = local.connector_enabled ? 1 : 0
-
-  zone_id = var.route53_heliumedu_com_zone_id
-  name    = local.mcp_host
-  type    = "CNAME"
-  ttl     = 60
-  records = [aws_cloudfront_distribution.mcp_heliumedu_com[0].domain_name]
 }
