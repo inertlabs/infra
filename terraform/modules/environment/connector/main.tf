@@ -169,7 +169,7 @@ resource "aws_lambda_function" "restore_www_authenticate" {
 
   function_name    = "${local.function_name}-restore-www-authenticate"
   role             = aws_iam_role.connector_edge.arn
-  runtime          = "nodejs22.x"
+  runtime          = "nodejs24.x"
   handler          = "restore-www-authenticate.handler"
   filename         = data.archive_file.restore_www_authenticate.output_path
   source_code_hash = data.archive_file.restore_www_authenticate.output_base64sha256
